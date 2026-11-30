@@ -2,9 +2,9 @@ import { appendFile, lstat, realpath, rm, rmdir, writeFile } from 'node:fs/promi
 import { createHash, randomBytes } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
-import { evaluateAssertions } from './assertions.mjs';
+import { damagedWorktreeEvaluation, evaluateAssertions } from './assertions.mjs';
 import { agentStartFailure, agentVersion, CLAUDE_BRIDGE_IMPORT, deliveryFor, deliveryWarning, describeInvocation, runAgent } from './adapters.mjs';
-import { applyDeliveryBridge, applyVariant, assertGitRepository, createWorktree, currentCommit, describeSharedStateChanges, headCommit, persistedGitCredentials, readVariantInstructions, removeWorktree, sharedStateSnapshot, snapshotTrialBaseline } from './git.mjs';
+import { applyDeliveryBridge, applyVariant, assertGitRepository, createWorktree, currentCommit, describeSharedStateChanges, headCommit, persistedGitCredentials, readVariantInstructions, removeWorktree, sharedStateSnapshot, snapshotTrialBaseline, worktreeDamage } from './git.mjs';
 import { validateConfig, variantAgents } from './config.mjs';
 import { renderHtmlReport } from './reporter.mjs';
 import { assessTreatmentDelivery, compareVariants, pairTrials, summarizeTrials } from './stats.mjs';
@@ -283,10 +283,11 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
       const startFailure = agentStartFailure(arm.agent, agentResult);
       if (startFailure) throw new Error(startFailure);
       agentRan = true;
-      const evaluation = await evaluateAssertions({ assertions: job.task.assertions, worktree, agentResult, environment: config.environment, baseline });
+      const damage = await worktreeDamage(worktree);
+      const evaluation = damage ? damagedWorktreeEvaluation(agentResult, damage) : await evaluateAssertions({ assertions: job.task.assertions, worktree, agentResult, environment: config.environment, baseline });
       // An agent that commits, resets, or checks out moves HEAD. Its changes
       // are still measured against the baseline; the record says it happened.
-      const headMoved = await headCommit(worktree) !== baseline;
+      const headMoved = !damage && await headCommit(worktree) !== baseline;
       const trial = {
         id, task: job.task.name, variant: arm.name, attempt: job.attempt,
         passed: evaluation.passed, score: evaluation.score, durationMs,

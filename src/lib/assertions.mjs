@@ -13,6 +13,22 @@ async function resolvesInside(root, target) {
   } catch { return false; }
 }
 
+// The implicit first check of every trial: the agent exited cleanly.
+export function exitStatusResult(agentResult) {
+  const passed = agentResult.code === 0 && !agentResult.timedOut && !agentResult.signal;
+  const message = agentResult.timedOut ? `Agent timed out and was stopped after ${formatDuration(agentResult.durationMs)}.`
+    : agentResult.signal ? `Agent was killed by ${agentResult.signal}.`
+      : passed ? 'Agent completed successfully.' : `Agent exited with code ${agentResult.code}.`;
+  return result('agentExitCode', passed, message, { actual: agentResult.code, expected: 0, ...(agentResult.signal ? { signal: agentResult.signal } : {}) });
+}
+
+// A trial whose worktree the agent destroyed fails on that alone: none of
+// its changes can be measured, so no other check runs.
+export function damagedWorktreeEvaluation(agentResult, reason) {
+  const results = [exitStatusResult(agentResult), result('worktreeIntact', false, reason)];
+  return { results, files: [], diff: { additions: 0, deletions: 0, total: 0 }, passed: false, score: results.filter((item) => item.pass).length / results.length };
+}
+
 // `baseline` is the commit the agent started from; measuring against it
 // rather than the current HEAD keeps committed work in the counts.
 export async function evaluateAssertions({ assertions = [], worktree, agentResult, environment, baseline = 'HEAD' }) {
@@ -20,11 +36,7 @@ export async function evaluateAssertions({ assertions = [], worktree, agentResul
   const diff = await diffStats(worktree, baseline);
   // Output assertions read what the agent wrote, before redaction.
   const agentStdout = agentResult.raw?.stdout ?? agentResult.stdout;
-  const passed = agentResult.code === 0 && !agentResult.timedOut && !agentResult.signal;
-  const exitMessage = agentResult.timedOut ? `Agent timed out and was stopped after ${formatDuration(agentResult.durationMs)}.`
-    : agentResult.signal ? `Agent was killed by ${agentResult.signal}.`
-      : passed ? 'Agent completed successfully.' : `Agent exited with code ${agentResult.code}.`;
-  const results = [result('agentExitCode', passed, exitMessage, { actual: agentResult.code, expected: 0, ...(agentResult.signal ? { signal: agentResult.signal } : {}) })];
+  const results = [exitStatusResult(agentResult)];
   for (const assertion of assertions) {
     switch (assertion.type) {
       case 'command': {

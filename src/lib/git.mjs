@@ -130,6 +130,18 @@ export async function snapshotTrialBaseline(worktree) {
   return headCommit(worktree);
 }
 
+// Null when the worktree is still a working tree of its own; otherwise why
+// it cannot be measured. An agent that deletes the worktree, or its `.git`
+// file, would otherwise have Git find the enclosing repository and report
+// that repository's files as the agent's changes.
+export async function worktreeDamage(worktree) {
+  if (!await exists(worktree)) return 'The agent deleted its worktree, so its changes cannot be measured.';
+  const top = await git(['rev-parse', '--show-toplevel'], worktree, { allowFailure: true });
+  const [expected, actual] = await Promise.all([realpath(worktree), top.code === 0 ? realpath(top.stdout.trim()).catch(() => top.stdout.trim()) : null]);
+  if (actual !== expected) return "The agent removed or replaced its worktree's Git metadata (.git), so its changes cannot be measured.";
+  return null;
+}
+
 export async function headCommit(worktree) {
   return (await git(['rev-parse', '--verify', 'HEAD^{commit}'], worktree)).stdout.trim();
 }

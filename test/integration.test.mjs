@@ -368,3 +368,29 @@ test('a trial records the signal that killed its agent', { skip: process.platfor
   }
   assert.deepEqual([report.comparison.winner, report.comparison.basis], ['tie', null]);
 });
+
+test('an agent that deletes its worktree or its .git file fails its trial instead of being measured against the main repository', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'contexttest-destroyed-worktree-'));
+  await git(root, 'init');
+  await writeFile(path.join(root, 'value.txt'), 'original\n');
+  await writeFile(path.join(root, 'agent.mjs'), "import { rmSync } from 'node:fs';\nrmSync(process.env.TARGET === 'all' ? process.cwd() : '.git', { recursive: true, force: true });\n");
+  await git(root, 'add', '.');
+  await git(root, 'commit', '-m', 'fixture');
+  for (const [target, reason] of [['dotgit', /removed or replaced its worktree's Git metadata/], ['all', /deleted its worktree/]]) {
+    const config = {
+      version: 1, project: `destroy-${target}`, agent: { provider: 'mock', timeoutMinutes: 1 }, trials: { attempts: 1 },
+      environment: { set: { TARGET: target } },
+      variants: [{ name: 'without', disabled: true }, { name: 'with', content: 'Rules\n' }],
+      tasks: [{ name: 'task', prompt: 'do it', mock: { command: [process.execPath, path.join(root, 'agent.mjs')] }, assertions: [{ type: 'maxChangedFiles', value: 5 }] }],
+    };
+    const report = await runExperiment({ config, root });
+    for (const variant of report.variants) {
+      const [trial] = variant.trials;
+      assert.equal(trial.passed, false, target);
+      assert.deepEqual(trial.files, [], `${target}: no files of the main repository are attributed to the agent`);
+      assert.match(trial.assertions[1].message, reason);
+    }
+    const listed = await exec('git', ['worktree', 'list', '--porcelain'], { cwd: root });
+    assert.equal(listed.stdout.split('\n').filter((line) => line.startsWith('worktree ')).length, 1, `${target}: no worktree left registered`);
+  }
+});
