@@ -138,6 +138,15 @@ export function assessTreatmentDelivery({ left, right }) {
   return { status: 'doubtful', reason: `${heavier} sent only ${Math.round(observed * Math.sign(expected))} more input tokens ${unit} than ${lighter}, but its instructions should add about ${Math.round(Math.abs(expected))}. The agent may never have read them.`, ...details };
 }
 
+// Pass rates are ratios of small integers, and their differences are not
+// exact in floating point: 15/20 - 13/20 is 0.09999999999999998. Compare
+// with a tolerance far below any real difference so a threshold means what
+// it says.
+const THRESHOLD_TOLERANCE = 1e-9;
+const atLeast = (delta, threshold) => Math.abs(delta) >= threshold - THRESHOLD_TOLERANCE;
+export const SUCCESS_THRESHOLD = 0.1;
+export const ADHERENCE_THRESHOLD = 0.05;
+
 export function compareVariants(left, right, paired = null, delivery = null) {
   const passDelta = right.passRate - left.passRate;
   const scoreDelta = (right.meanAssertionScore ?? 0) - (left.meanAssertionScore ?? 0);
@@ -148,11 +157,11 @@ export function compareVariants(left, right, paired = null, delivery = null) {
   let winner = 'tie';
   let basis = null;
   let reason = 'The variants are effectively tied on task success and assertion adherence.';
-  if (Math.abs(passDelta) >= 0.1) {
+  if (atLeast(passDelta, SUCCESS_THRESHOLD)) {
     winner = passDelta > 0 ? 'candidate' : 'baseline';
     basis = 'success';
     reason = `${Math.abs(passDelta * 100).toFixed(0)} percentage-point difference in task success.`;
-  } else if (Math.abs(scoreDelta) >= 0.05) {
+  } else if (atLeast(scoreDelta, ADHERENCE_THRESHOLD)) {
     winner = scoreDelta > 0 ? 'candidate' : 'baseline';
     basis = 'adherence';
     reason = `${Math.abs(scoreDelta * 100).toFixed(0)} percentage-point difference in assertion adherence.`;

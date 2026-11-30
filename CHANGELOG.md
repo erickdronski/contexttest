@@ -16,6 +16,7 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 - An agent that committed its work showed 0 changed files and 0 diff lines and passed every scope assertion, including `forbiddenPaths`, because changes were measured against the moving `HEAD`. Changes are now measured from the trial's baseline commit to the final working tree, and the trial records `headMoved: true` (shown in the HTML trial card) when the agent committed, reset, or checked out.
 - Diff lines were undercounted for untracked files whose names contain non-ASCII characters or spaces Git quotes. File lists are now read NUL-separated, so every name is used exactly as it is on disk.
+- A difference of exactly 10 percentage points in task success, or 5 in assertion adherence, could fall just short of the threshold in floating point (15/20 − 13/20 is 0.09999999999999998), so it was reported as a tie or decided on the wrong basis. Thresholds now compare with a small tolerance, in experiments, aggregates, per-task rows, and ablation readings.
 - Duration no longer decides a verdict. Arms with equal task success and adherence were ranked by median duration (a 15% difference was enough), so identical arms, or two agents that both crashed or were killed, could name a winner and exit 2 from timing noise. Such arms are now tied, and duration stays in the report as a measurement. When no trial passed in either arm, the verdict says so.
 
 ## [0.3.2] — 2026-11-24

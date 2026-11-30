@@ -145,3 +145,22 @@ test('comparisons record whether success or adherence decided them', () => {
   assert.equal(compareVariants(base, { ...base, medianDurationMs: 50 }).basis, null);
   assert.equal(compareVariants(base, base).basis, null);
 });
+
+test('a difference of exactly the threshold counts, whatever floating point does to it', () => {
+  for (const n of [10, 20, 30]) {
+    for (let left = 0; left <= n; left += 1) {
+      for (let right = 0; right <= n; right += 1) {
+        const comparison = compareVariants(
+          { attempts: n, passRate: left / n, meanAssertionScore: 0.5 },
+          { attempts: n, passRate: right / n, meanAssertionScore: 0.5 },
+        );
+        const decided = Math.abs(right - left) * 10 >= n;
+        assert.equal(comparison.basis, decided ? 'success' : null, `${left}/${n} vs ${right}/${n}`);
+        if (decided) assert.equal(comparison.winner, right > left ? 'candidate' : 'baseline');
+      }
+    }
+  }
+  const adherence = compareVariants({ attempts: 20, passRate: 0.5, meanAssertionScore: 0.8 }, { attempts: 20, passRate: 0.5, meanAssertionScore: 0.85 });
+  assert.deepEqual([adherence.winner, adherence.basis], ['candidate', 'adherence']);
+  assert.equal(compareVariants({ attempts: 20, passRate: 0.5, meanAssertionScore: 0.8 }, { attempts: 20, passRate: 0.5, meanAssertionScore: 0.849 }).basis, null);
+});
