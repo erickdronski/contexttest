@@ -24,12 +24,16 @@ const showsDelivery = (variants) => variants.some((variant) => variant.delivery 
 export const agentLabel = (agent) => agent ? [agent.provider, agent.model, agent.isolate ? 'isolated' : null].filter(Boolean).join(' · ') : '—';
 const variantAgent = (report, variant) => variant.agent ?? report.agent;
 
+// A resumed run says so: some of its trials ran before an interruption, and
+// the rest after it, from the same commits and configuration.
+const resumedNote = (report) => Number.isInteger(report.experiment?.resumedTrials) ? ` · resumed: ${report.experiment.resumedTrials} trial(s) ran before an interruption` : '';
+
 export function renderTerminalReport(report, options = {}) {
   const color = colorEnabled(options);
   const lines = [
     '',
     paint(colors.bold, 'CONTEXTTEST / EXPERIMENT RESULT', color),
-    paint(colors.dim, `${report.project} · ${report.runId}`, color),
+    paint(colors.dim, `${report.project} · ${report.runId}${resumedNote(report)}`, color),
     '',
     ...comparisonLines(report, color, `${report.comparison.minimumAttempts} paired run(s)`),
     '',
@@ -92,7 +96,10 @@ function taskLines(report, color) {
 export function progressReporter(write) {
   let completed = 0;
   return (event) => {
-    if (event.type === 'experiment:start' || event.type === 'ablation:start') write(`\nRunning ${event.jobs} trials in isolated worktrees${event.order === 'seeded' ? ` (seeded order, seed ${event.seed})` : ''}…`);
+    if ((event.type === 'experiment:start' || event.type === 'ablation:start') && event.resumed) {
+      completed = event.resumed;
+      write(`\nResuming ${event.runId}: ${event.resumed} of ${event.jobs} trials already finished; running the other ${event.jobs - event.resumed} in isolated worktrees${event.order === 'seeded' ? ` (seeded order, seed ${event.seed})` : ''}…`);
+    } else if (event.type === 'experiment:start' || event.type === 'ablation:start') write(`\nRunning ${event.jobs} trials in isolated worktrees${event.order === 'seeded' ? ` (seeded order, seed ${event.seed})` : ''}…`);
     if (event.type === 'trial:complete' || event.type === 'trial:error') {
       completed += 1;
       const trial = event.trial;
@@ -188,7 +195,7 @@ ${warningPanel(report)}${comparisonSection(report)}
 ${taskBreakdown(report)}
 <section class="section"><div class="section-head"><h2>Trial record</h2><span class="section-note">Open any run to inspect its evidence.</span></div><div class="trial-grid"><div><div class="lane-label">${escapeHtml(baseline.name)}</div>${baseline.trials.map(trialCard).join('')}</div><div><div class="lane-label">${escapeHtml(candidate.name)}</div>${candidate.trials.map(trialCard).join('')}</div></div></section>
 <section class="section"><div class="section-head"><h2>How to read this</h2><span class="section-note">Evidence before narrative.</span></div><div class="method"><p>Each variant received matching tasks from the same Git commit per task in detached worktrees. A run passes only when the agent exits cleanly and every configured assertion passes.</p><p>Agent behavior is stochastic. Pass rates include Wilson 95% intervals; the p-value is a two-sided exact test over paired pass/fail disagreements. Small samples remain exploratory even when the directional effect is large.</p></div></section>
-<footer><span>Generated locally by ContextTest ${escapeHtml(report.version)} · config ${escapeHtml(report.experiment?.configDigest?.slice(0, 10) ?? 'legacy')}${report.experiment?.order === 'seeded' ? ` · seed ${escapeHtml(report.experiment.seed)}` : ''}</span><span>Inspect diagnostics for sensitive code or paths before sharing.</span></footer>
+<footer><span>Generated locally by ContextTest ${escapeHtml(report.version)} · config ${escapeHtml(report.experiment?.configDigest?.slice(0, 10) ?? 'legacy')}${report.experiment?.order === 'seeded' ? ` · seed ${escapeHtml(report.experiment.seed)}` : ''}${resumedNote(report)}</span><span>Inspect diagnostics for sensitive code or paths before sharing.</span></footer>
 `);
 }
 
@@ -232,7 +239,7 @@ export function renderAblationTerminal(report, options = {}) {
   const lines = [
     '',
     paint(colors.bold, 'CONTEXTTEST / ABLATION RESULT', color),
-    paint(colors.dim, `${report.project} · ${report.runId}`, color),
+    paint(colors.dim, `${report.project} · ${report.runId}${resumedNote(report)}`, color),
     `${report.ablation.variant} · ${report.ablation.source ?? 'inline content'} · level-${report.ablation.level} sections · ${agentLabel(report.agent)}`,
     '',
     `Full file: ${percent(full.summary.passRate)} task success (${full.summary.successes}/${full.summary.attempts}), adherence ${percent(full.summary.meanAssertionScore)}, median ${formatDuration(full.summary.medianDurationMs)}.`,
@@ -304,7 +311,7 @@ ${ablationOutline(report)}
 ${ablationTaskMatrix(report)}
 <section class="section"><div class="section-head"><h2>Trial record</h2><span class="section-note">Open any run to inspect its evidence.</span></div><div class="lanes">${report.arms.map((arm) => `<div><div class="lane-label">${escapeHtml(arm.section ? `without ${sectionName(arm.section)}` : 'full file')}</div>${arm.trials.map(trialCard).join('')}</div>`).join('')}</div></section>
 <section class="section"><div class="section-head"><h2>How to read this</h2><span class="section-note">Absence of evidence is not evidence of absence.</span></div><div class="method"><p>Each arm received the same tasks from the same Git commit in detached worktrees, with the instruction file either complete or missing exactly one section. The full arm runs once per task and attempt and is paired with every other arm by task and attempt. Δ is the full file minus the file without that section, so a positive change in success means the section helps. Readings come from task success and assertion adherence only; duration, diff size, and cost are shown as measurements, because medians over a few runs are too noisy to judge a section on their own.</p><p>p-values come from a two-sided exact test over paired disagreements. Testing several sections at once invites chance findings, so evidence labels use Holm-adjusted p-values. With few attempts, "no clear effect" means a section is untested, not that it is useless; a section may also matter only in combination with another.</p></div></section>
-<footer><span>Generated locally by ContextTest ${escapeHtml(report.version)} · config ${escapeHtml(report.experiment?.configDigest?.slice(0, 10) ?? 'legacy')}${report.experiment?.order === 'seeded' ? ` · seed ${escapeHtml(report.experiment.seed)}` : ''}</span><span>Section headings appear in this report; section bodies do not.</span></footer>
+<footer><span>Generated locally by ContextTest ${escapeHtml(report.version)} · config ${escapeHtml(report.experiment?.configDigest?.slice(0, 10) ?? 'legacy')}${report.experiment?.order === 'seeded' ? ` · seed ${escapeHtml(report.experiment.seed)}` : ''}${resumedNote(report)}</span><span>Section headings appear in this report; section bodies do not.</span></footer>
 `);
 }
 

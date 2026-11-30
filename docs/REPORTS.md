@@ -120,6 +120,8 @@ The JSON also records resolved commits per task, configuration digest, runner ve
 
 `experiment.order` is `sequential` or `seeded`; `experiment.seed` is the seed that reproduces a seeded order, and the HTML footer shows it.
 
+`experiment.resumedTrials` appears only in a run finished with `--resume`: the number of trials that had finished before the last interruption and were kept. The terminal header and the HTML footer say that the run was resumed. Kept and new trials started from the same commits (`taskRefs`) under the same configuration digest.
+
 Two fields make agent runs reproducible across machines and releases:
 
 - `runtime.agents[]` lists each agent's provider, configured executable, and the first line of its `--version` output (Codex and Claude Code only; custom commands are never probed);

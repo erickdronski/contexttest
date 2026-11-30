@@ -249,6 +249,7 @@ contexttest run --attempts 10            # override repetitions
 contexttest run --seed 42                # reproducible random task order
 contexttest run --keep-worktrees         # retain trial worktrees for debugging
 contexttest run --json                   # emit the report as one JSON line
+contexttest run --resume <run-id>        # finish an interrupted run without repeating finished pairs
 contexttest ablate                       # measure each instruction section's marginal effect
 contexttest ablate --dry-run             # print the section outline and run budget only
 contexttest aggregate a.json b.json      # pool compatible experiment reports
@@ -263,7 +264,9 @@ Exit codes:
 | `0` | Candidate leads or there is no clear winner; an ablation completed |
 | `1` | Configuration or infrastructure failure |
 | `2` | Baseline leads on task success or assertion adherence—in a run or a pooled aggregate; useful as a CI regression gate. Duration never decides a verdict |
-| `130` | Interrupted by Ctrl-C (`143` for SIGTERM): running agents are stopped, worktrees removed, and finished trials kept in `trials.jsonl` in the report directory |
+| `130` | Interrupted by Ctrl-C (`143` for SIGTERM): running agents are stopped, worktrees removed, and finished trials kept in `trials.jsonl` in the report directory. The message ends with the command that resumes the run |
+
+An interrupted `run` or `ablate`, or one stopped by an infrastructure failure after some trials were scored, can be finished with `contexttest run --resume <run-id>` (or `contexttest ablate --resume <run-id>`); pass the same `--config` and `--report-dir` the run used. Resuming refuses when the configuration, an instruction file, the agent's `--version`, or the ContextTest version changed since the run started, because the old and new trials would not be one experiment. Trials continue from the commits the run started from, even if the branch moved. Every (task, attempt) pair whose arms all finished is kept; a pair with only one finished arm runs again in full, so both arms of every pair still run side by side. The report records how many trials were kept (`experiment.resumedTrials`).
 
 ## Find out which sections earn their place
 

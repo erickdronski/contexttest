@@ -13,6 +13,7 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - `environment.set` values are redacted from reports only when their names look secret; other configured values now appear in stored output. Give a configured credential a secret-looking name (for example `DEPLOY_TOKEN`) or pass it through `environment.allow`, which is always redacted.
 - A rename now counts as two changed files (the old path and the new one) and its lines as deleted and added, whether or not the agent staged or committed it. Raise `maxChangedFiles` or `maxDiffLines` limits if tasks legitimately rename files.
 - `aggregate` without `--out` writes under the repository root's `.contexttest/aggregates`, not the current directory's. Pass `--out` to choose a directory.
+- `run` and `ablate` refuse a `--report-dir` that holds an interrupted run that was never resumed (it contains `resume.json`), instead of mixing a new run's trials into its journal. Resume that run, or choose another directory.
 - The terminal report's rows changed (`Task success` shows counts, a `BY TASK` table appears for several tasks). Scripts should read `--json` or `report.json`, whose existing fields are unchanged.
 
 ### Added
@@ -27,6 +28,7 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - `npm run smoke:install` also installs the packed tarball globally into a temporary prefix and runs it through `npx --package`, the two ways to get a `contexttest` command while the package is not on npm, and checks that each prints the package version.
 - A documentation test requires every fenced `text` block that quotes ContextTest output, in the README, `docs/`, and the example READMEs, to be lines the reporter prints for a committed example report.
 - `test/action.test.mjs` runs the Action entry point with runner-style inputs; the CI Action job now fails unless the reports land in `report-dir` and the uploaded artifact has files.
+- `contexttest run --resume <run-id>` and `contexttest ablate --resume <run-id>` finish a run that was interrupted, or stopped by an infrastructure failure after some trials were scored, without paying for finished trials again. The interrupt message ends with the exact command. Resuming restores the attempts, seed, task, and ablation options the run started with (flags that would change them are refused), and refuses when the configuration digest, an instruction file, an agent's `--version` output, or the ContextTest version changed. Every (task, attempt) pair whose arms all finished is kept; a half-finished pair runs again in full, so both arms of every pair run side by side. The report records the number of kept trials as `experiment.resumedTrials`, and its terminal header and HTML footer say the run was resumed. While a run is in progress its report directory holds `resume.json` beside `trials.jsonl`; both are removed when the report is written.
 
 ### Changed
 

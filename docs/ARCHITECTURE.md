@@ -72,7 +72,10 @@ The bridge step exists because agents load different files on their own. Claude 
 | `src/lib/stats.mjs` | Summaries, Wilson intervals, paired exact test, treatment-delivery check, verdict | Exposes uncertainty instead of collapsing evidence into one opaque score; withholds confident labels when the treatment may not have arrived |
 | `src/lib/aggregate.mjs` | Compatibility checks, pooled paired analysis, per-run breakdown, heterogeneity | Refuses mismatched variants, tasks, or repeated runs; never writes over a source report |
 | `src/lib/reporter.mjs` | Terminal, standalone HTML, and report regeneration for every report kind | Escapes embedded data; refuses unknown kinds and newer schema versions; reports remain portable files |
-| `src/action.mjs` | GitHub Action input/output adapter | Writes escaped multiline outputs and copies artifacts to the requested directory |
+| `src/lib/interrupt.mjs` | SIGINT and SIGTERM handling around a run | The first signal stops every agent, setup, and assertion process group and lets the engine remove worktrees; a second exits at once |
+| `src/lib/resume.mjs` | The journal (`trials.jsonl`) and resume state (`resume.json`) of a run in progress; `--resume` checks | Refuses to resume a run whose configuration, instructions, agent version, or ContextTest version changed; keeps only complete pairs |
+| `src/lib/report-check.mjs` | Structural checks on a report read back from disk | Refuses incomplete reports and flags stored summaries that disagree with the stored trials |
+| `src/action.mjs` | GitHub Action input/output adapter | Parses inputs like the CLI, writes escaped multiline outputs, the job summary, and the reports to `report-dir` |
 
 ## Data model
 
@@ -118,6 +121,12 @@ For untrusted code, prompts, models, or MCP servers, put the entire run inside a
 Jobs are generated as `(task, attempt, variant)` tuples. Odd attempts schedule baseline then candidate; even attempts reverse that order. With `trials.seed` (or `--seed`), the `(task, attempt)` blocks run in a reproducible random order—a seeded mulberry32 generator and a Fisher–Yates shuffle—while each block keeps both variants back to back and the alternation by attempt. The pool limits simultaneous trials to the configured concurrency. This reduces systematic ordering bias, but it cannot remove provider drift or shared-cache contention.
 
 Statistical pairing is by task name and attempt number—not by completion order. The exact paired test considers only disagreements: cases where one variant passes and the other fails.
+
+## Interrupts and resuming
+
+Every task's ref is resolved to a commit once, before the first worktree exists, and every trial starts from that commit, so a branch that moves during a long run does not change the experiment halfway through. A run writes `resume.json` (its kind, configuration digest, task commits, instruction digests, agent versions, and options) into its report directory when it starts, and appends each scored trial to `trials.jsonl` as it finishes. On SIGINT or SIGTERM, `src/lib/interrupt.mjs` stops every trial process group, the engine starts no new trial, discards the trials that were running, removes the run's worktrees, and names the resume command.
+
+`--resume <run-id>` reloads both files, restores the attempts, seed, and options the run started with, and refuses if the configuration digest, an instruction digest, an agent's `--version` output, or the ContextTest version differs. It keeps every `(task, attempt)` block whose arms all finished, rewrites the journal to hold exactly those trials, runs the remaining blocks from the recorded commits, and analyzes kept and new trials together in schedule order, so the numbers equal an uninterrupted run with the same outcomes. Both files are removed once `report.json` is written.
 
 ## Ablation runs
 

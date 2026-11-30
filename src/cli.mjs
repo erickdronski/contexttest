@@ -22,15 +22,15 @@ const COMMANDS = {
     booleans: ['force'],
   },
   run: {
-    usage: 'contexttest run [--config path] [--task name] [--attempts n] [--seed n]\n                  [--keep-worktrees] [--report-dir path] [--json]',
-    summary: 'Run every task with both variants in paired, isolated worktrees and write report.json and report.html.',
-    values: ['config', 'task', 'attempts', 'seed', 'reportDir'],
+    usage: 'contexttest run [--config path] [--task name] [--attempts n] [--seed n]\n                  [--keep-worktrees] [--report-dir path] [--json]\n  contexttest run --resume run-id [--config path] [--report-dir path] [--json]',
+    summary: 'Run every task with both variants in paired, isolated worktrees and write report.json and report.html. --resume continues an interrupted run: it keeps the trials that finished and runs the rest.',
+    values: ['config', 'task', 'attempts', 'seed', 'reportDir', 'resume'],
     booleans: ['keepWorktrees', 'json'],
   },
   ablate: {
-    usage: 'contexttest ablate [--config path] [--variant name] [--level 2]\n                     [--sections "A,B"] [--task name] [--attempts n] [--seed n]\n                     [--dry-run] [--keep-worktrees] [--report-dir path] [--json]',
-    summary: "Measure each section of a variant's instruction file: the full file against the file without that section. --dry-run prints the outline and run budget without running anything.",
-    values: ['config', 'variant', 'level', 'sections', 'task', 'attempts', 'seed', 'reportDir'],
+    usage: 'contexttest ablate [--config path] [--variant name] [--level 2]\n                     [--sections "A,B"] [--task name] [--attempts n] [--seed n]\n                     [--dry-run] [--keep-worktrees] [--report-dir path] [--json]\n  contexttest ablate --resume run-id [--config path] [--report-dir path] [--json]',
+    summary: "Measure each section of a variant's instruction file: the full file against the file without that section. --dry-run prints the outline and run budget without running anything. --resume continues an interrupted ablation.",
+    values: ['config', 'variant', 'level', 'sections', 'task', 'attempts', 'seed', 'reportDir', 'resume'],
     booleans: ['dryRun', 'keepWorktrees', 'json'],
   },
   aggregate: {
@@ -58,7 +58,8 @@ const EXIT_CODES = `Exit codes
        aggregate, and report completed
   1    configuration, input, or infrastructure failure
   2    the baseline leads on task success or assertion adherence (run, aggregate)
-  130  interrupted (143 for SIGTERM); finished trials are kept in trials.jsonl`;
+  130  interrupted (143 for SIGTERM); finished trials are kept in trials.jsonl
+       and --resume <run-id> runs the rest`;
 
 const HELP = `
 ContextTest — A/B testing for coding-agent instructions
@@ -127,6 +128,14 @@ function integerFlag(flags, name) {
 
 function warn(message) { process.stderr.write(`ContextTest: warning: ${message}\n`); }
 
+// A resumed run takes its options from the run itself; a flag that would
+// change them is refused rather than silently ignored.
+function refuseWithResume(flags, names) {
+  if (valueFlag(flags, 'resume') === undefined) return;
+  const given = names.filter((name) => flags[name] !== undefined).map(kebab);
+  if (given.length) throw new Error(`--resume continues the run with the options it started with; drop ${given.map((name) => `--${name}`).join(', ')}.`);
+}
+
 // Command-line overrides replace config values; the engine validates bounds.
 async function loadWithOverrides(flags) {
   const loaded = await loadConfig(process.cwd(), valueFlag(flags, 'config'));
@@ -166,12 +175,14 @@ async function init(flags) {
 }
 
 async function run(flags) {
+  refuseWithResume(flags, ['task', 'attempts', 'seed']);
   const loaded = await loadWithOverrides(flags);
   const report = await withInterrupts((signal) => runExperiment({
     ...loaded,
     taskFilter: valueFlag(flags, 'task'),
     keepWorktrees: flags.keepWorktrees === true,
     reportDir: valueFlag(flags, 'reportDir'),
+    resume: valueFlag(flags, 'resume'),
     onEvent: progress(flags),
     signal,
   }));
@@ -186,6 +197,7 @@ function progress(flags) {
 }
 
 async function ablate(flags) {
+  refuseWithResume(flags, ['variant', 'level', 'sections', 'task', 'attempts', 'seed', 'dryRun']);
   const loaded = await loadWithOverrides(flags);
   const options = {
     ...loaded,
@@ -194,6 +206,12 @@ async function ablate(flags) {
     sections: valueFlag(flags, 'sections'),
     taskFilter: valueFlag(flags, 'task'),
   };
+  const resume = valueFlag(flags, 'resume');
+  if (resume !== undefined) {
+    const report = await withInterrupts((signal) => runAblation({ ...options, resume, keepWorktrees: flags.keepWorktrees === true, reportDir: valueFlag(flags, 'reportDir'), onEvent: progress(flags), signal }));
+    log(flags.json ? JSON.stringify(report) : renderAblationTerminal(report));
+    return;
+  }
   const plan = await planAblation(options);
   if (flags.dryRun) {
     if (flags.json) log(JSON.stringify({ variant: plan.variant.name, source: plan.variant.source ?? null, level: plan.level, sections: plan.split.sections.map((section) => ({ ...section, selected: plan.selected.includes(section) })), budget: plan.budget }));

@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { deliveryFor, deliveryWarning, describeInvocation } from './adapters.mjs';
 import { validateConfig, variantAgents } from './config.mjs';
-import { configDigest, describeAgent, executeTrials, prepareRun, runAgentVersions, runtimeMetadata, scheduleTrials, sharedStateWarnings, trialOrder, writeReport } from './engine.mjs';
+import { configDigest, describeAgent, executeTrials, planResume, prepareRun, resumeContext, resumeState, runAgentVersions, runtimeMetadata, scheduleTrials, sharedStateWarnings, startJournal, trialOrder, writeReport } from './engine.mjs';
+import { resumeCommand } from './resume.mjs';
 import { readVariantInstructions } from './git.mjs';
 import { renderAblationHtml } from './reporter.mjs';
 import { selectSections, splitSections, withoutSection } from './sections.mjs';
@@ -104,18 +105,30 @@ export function analyzeAblation({ arms, tasks, taskRefs = {}, provider }) {
   return { arms: summarized, effects };
 }
 
-export async function runAblation({ config, root, variantName, level = 2, sections, taskFilter, keepWorktrees = false, reportDir, onEvent = () => {}, signal }) {
-  const plan = await planAblation({ config, root, variantName, level, sections, taskFilter });
-  const run = await prepareRun({ config, root, taskFilter, reportDir });
+// `resume` is the ID of an interrupted ablation to continue; the variant,
+// level, sections, task, attempts, and seed come from that run.
+export async function runAblation({ config: given, root, variantName, level = 2, sections, taskFilter, keepWorktrees = false, reportDir, configPath, onEvent = () => {}, signal, resume }) {
+  const errors = validateConfig(given);
+  if (errors.length) throw new Error(`Invalid ContextTest configuration:\n- ${errors.join('\n- ')}`);
+  const { config, resumed } = await resumeContext({ config: given, root, runId: resume, reportDir, kind: 'ablation' });
+  const options = resumed ? resumed.manifest.options : { variantName, level, sections, taskFilter };
+  const plan = await planAblation({ config, root, variantName: options.variantName ?? undefined, level: options.level ?? 2, sections: options.sections ?? undefined, taskFilter: options.taskFilter ?? undefined });
+  const run = await prepareRun({ config, root, taskFilter: options.taskFilter ?? undefined, reportDir, resume: resumed && { runId: resume, artifactRoot: resumed.artifactRoot, taskRefs: resumed.manifest.taskRefs } });
   const instructionFile = config.instructionFile ?? 'AGENTS.md';
   const delivery = deliveryFor(plan.agent.provider, instructionFile);
   const arms = plan.arms.map((arm) => ({ ...arm, variant: { name: arm.name, content: arm.content }, agent: plan.agent, delivery }));
   const agentRuntime = await runAgentVersions([plan.agent], config.environment);
-  await run.createDirectories();
   const order = trialOrder(config);
   const jobs = scheduleTrials({ tasks: run.tasks, arms, attempts: plan.budget.attempts, seed: order.seed });
-  onEvent({ type: 'ablation:start', runId: run.runId, jobs: jobs.length, budget: plan.budget, ...order });
-  const trialResults = await executeTrials({ config, root, run, jobs, keepWorktrees, onEvent, signal });
+  // The instruction text and the selected sections define the arms, so a
+  // resumed ablation must split the same file the same way.
+  const instructions = { digest: digest(plan.split.text), level: plan.level, selected: plan.selected.map((section) => section.index) };
+  const state = resumeState({ kind: 'ablation', run, config, instructions, agents: agentRuntime, options: { variantName: plan.variant.name, level: plan.level, sections: options.sections ?? null, taskFilter: options.taskFilter ?? null } });
+  const kept = await planResume({ run, jobs, state, resumed });
+  await run.createDirectories();
+  await startJournal({ run, jobs, state, resumed, kept });
+  onEvent({ type: 'ablation:start', runId: run.runId, jobs: jobs.length, resumed: kept.size, budget: plan.budget, ...order });
+  const trialResults = await executeTrials({ config, root, run, jobs, kept, keepWorktrees, onEvent, signal, resume: resumeCommand('ablation', run.runId, { configPath, reportDir }) });
   const title = (section) => section && { index: section.index, title: redact(section.title), lines: section.lines, bytes: section.bytes };
   const { arms: analyzedArms, effects } = analyzeAblation({
     arms: arms.map((arm) => ({
@@ -157,6 +170,7 @@ export async function runAblation({ config, root, variantName, level = 2, sectio
       configDigest: configDigest(config),
       ...order,
       plannedTrials: plan.budget.trials,
+      ...(kept.size ? { resumedTrials: kept.size } : {}),
     },
     runtime: runtimeMetadata(agentRuntime),
     tasks: run.tasks.map(({ name }) => name),

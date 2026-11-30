@@ -8,6 +8,7 @@ import { applyDeliveryBridge, applyVariant, assertGitRepository, createWorktree,
 import { validateConfig, variantAgents } from './config.mjs';
 import { renderHtmlReport } from './reporter.mjs';
 import { assessTreatmentDelivery, compareVariants, pairTrials, summarizeTrials } from './stats.mjs';
+import { JOURNAL_FILE, keptTrials, loadResumeState, RESUME_FILE, resumeCommand, trialId, verifyResumable, writeJournal, writeResumeState } from './resume.mjs';
 import { ensureDir, environmentSecrets, exists, isPathInside, redact, runProcess, safeEnvironment, seededShuffle, slug, stableStringify, timestampId, VERSION, writeJson } from './utils.mjs';
 
 // Raised when the run was interrupted (Ctrl-C, SIGTERM, a cancelled CI job).
@@ -141,20 +142,31 @@ export function describeTreatment(left, right, agents = []) {
 
 // Resolve refs, task selection, and the run's directories once, before any
 // worktree exists, so a bad configuration fails fast and leaves nothing behind.
-export async function prepareRun({ config, root, taskFilter, reportDir }) {
+// Every trial starts from the commit its task resolved to here, so a branch
+// that moves during a long run (or before a resume) does not change the
+// experiment halfway through. `resume` continues an interrupted run: its ID,
+// report directory, and the commits its tasks started from.
+export async function prepareRun({ config, root, taskFilter, reportDir, resume }) {
   const repository = await assertGitRepository(root);
-  const runId = `${timestampId()}-${slug(config.project)}-${randomBytes(2).toString('hex')}`;
+  const runId = resume?.runId ?? `${timestampId()}-${slug(config.project)}-${randomBytes(2).toString('hex')}`;
   const stateRoot = path.join(repository, '.contexttest');
   const worktreeBase = path.join(stateRoot, 'worktrees');
   const reportBase = path.join(stateRoot, 'reports');
   const worktreeRoot = path.join(worktreeBase, runId);
   // An empty string means "not set", as it does for an omitted Action input.
-  const artifactRoot = path.resolve(reportDir || path.join(reportBase, runId));
+  const artifactRoot = resume?.artifactRoot ?? path.resolve(reportDir || path.join(reportBase, runId));
   if (isPathInside(worktreeRoot, artifactRoot)) throw new Error('reportDir cannot be inside the temporary worktree directory.');
+  if (!resume && await exists(path.join(artifactRoot, RESUME_FILE))) {
+    throw new Error(`${artifactRoot} holds an interrupted run that has not been resumed (${RESUME_FILE}). Resume it with --resume, or choose another --report-dir.`);
+  }
   const tasks = taskFilter ? config.tasks.filter((task) => task.name === taskFilter) : config.tasks;
   if (!tasks.length) throw new Error(`No task named ${taskFilter}.`);
   const taskRefs = {};
-  for (const task of tasks) taskRefs[task.name] = await currentCommit(repository, task.ref ?? config.baseRef ?? 'HEAD');
+  for (const task of tasks) {
+    const recorded = resume?.taskRefs?.[task.name];
+    if (resume && !recorded) throw new Error(`Run ${runId} has no recorded commit for task ${task.name}; the run cannot be resumed.`);
+    taskRefs[task.name] = recorded ? await currentCommit(repository, recorded).catch(() => { throw new Error(`Run ${runId} started task ${task.name} from commit ${recorded}, which this repository no longer has; the run cannot be resumed.`); }) : await currentCommit(repository, task.ref ?? config.baseRef ?? 'HEAD');
+  }
   const resolvedCommits = [...new Set(Object.values(taskRefs))];
   // Every trial worktree inherits the repository's Git configuration, so a
   // stored authorization header is readable by every agent. In GitHub Actions
@@ -247,16 +259,25 @@ export function deliveryRecord(arm) {
 // finishes, so an interrupted or failed run keeps the work already paid for.
 // The journal is removed once the report is written. When `signal` aborts,
 // no new trial starts, running trials are discarded rather than scored, their
-// worktrees are removed, and an InterruptedError names the journal.
-export async function executeTrials({ config, root, run, jobs, keepWorktrees = false, onEvent = () => {}, signal }) {
+// worktrees are removed, and an InterruptedError names the journal and the
+// command that resumes the run.
+//
+// `kept` holds trials a resumed run already finished, keyed by trial ID; their
+// jobs are not run again. Results come back in schedule order either way.
+export async function executeTrials({ config, root, run, jobs, kept = new Map(), keepWorktrees = false, onEvent = () => {}, signal, resume = null }) {
   const instructionFile = config.instructionFile ?? 'AGENTS.md';
-  const journal = path.join(run.artifactRoot, 'trials.jsonl');
-  let finished = 0;
+  const journal = path.join(run.artifactRoot, JOURNAL_FILE);
+  let finished = kept.size;
   const interrupted = () => signal?.aborted === true;
   const checkpoint = () => { if (interrupted()) throw new InterruptedError('Interrupted.', signal.reason); };
-  const trialResults = await pool(jobs, config.trials?.concurrency ?? 1, async (job, jobIndex) => {
+  const trialResults = jobs.map((job) => kept.get(trialId(job)));
+  const pending = jobs.map((job, index) => ({ job, index })).filter(({ job }) => !kept.has(trialId(job)));
+  await pool(pending, config.trials?.concurrency ?? 1, async ({ job, index: jobIndex }) => {
+    trialResults[jobIndex] = await runTrial(job, jobIndex);
+  }, signal);
+  async function runTrial(job, jobIndex) {
     const { arm } = job;
-    const id = `${slug(job.task.name)}-${slug(arm.name)}-${job.attempt}`;
+    const id = trialId(job);
     const worktree = path.join(run.worktreeRoot, id);
     onEvent({ type: 'trial:start', ...job, index: jobIndex + 1, total: jobs.length });
     let created = false;
@@ -314,31 +335,84 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
     } finally {
       if (created && !keepWorktrees) await removeWorktree({ repository: run.repository, destination: worktree, worktreeRoot: run.worktreeRoot }).catch(() => {});
     }
-  }, signal);
+  }
+  // Nothing finished, so there is nothing to resume: leave no state behind.
+  const forget = async () => {
+    if (finished) return;
+    await rm(path.join(run.artifactRoot, RESUME_FILE), { force: true });
+    await rm(journal, { force: true });
+    await rmdir(run.artifactRoot).catch(() => {});
+  };
+  const resumeHint = finished && resume ? ` Resume with: ${resume}` : '';
   if (interrupted()) {
     if (!keepWorktrees) await rm(run.worktreeRoot, { recursive: true, force: true }).catch(() => {});
-    if (!finished) await rmdir(run.artifactRoot).catch(() => {});
-    const kept = keepWorktrees ? `Worktrees were kept under ${run.worktreeRoot}.` : 'Worktrees were removed.';
+    await forget();
+    const keptWorktrees = keepWorktrees ? `Worktrees were kept under ${run.worktreeRoot}.` : 'Worktrees were removed.';
     const saved = finished ? `The ${finished} finished trial(s) are saved, one JSON object per line, in ${journal}.` : 'No trial had finished.';
-    throw new InterruptedError(`Interrupted after ${finished} of ${jobs.length} trial(s). Running agents were stopped. ${kept} ${saved}`, signal.reason);
+    throw new InterruptedError(`Interrupted after ${finished} of ${jobs.length} trial(s). Running agents were stopped. ${keptWorktrees} ${saved}${resumeHint}`, signal.reason);
   }
   const infrastructureFailures = trialResults.filter((trial) => trial.infrastructureError);
   if (infrastructureFailures.length) {
     if (!keepWorktrees) await rm(run.worktreeRoot, { recursive: true, force: true }).catch(() => {});
-    if (!finished) await rmdir(run.artifactRoot).catch(() => {});
+    await forget();
+    const saved = finished ? `\nThe ${finished} scored trial(s) are saved in ${journal}; once the cause is fixed, the rest can run without repeating them.${resumeHint}` : '';
     const after = infrastructureFailures.filter((trial) => trial.failedAfterAgent);
-    if (!after.length) throw new Error(`${infrastructureFailures.length} trial(s) failed before the agent could run. The experiment is invalid.\nFirst failure: ${infrastructureFailures[0].assertions[0].message}`);
+    if (!after.length) throw new Error(`${infrastructureFailures.length} trial(s) failed before the agent could run. The experiment is invalid.\nFirst failure: ${infrastructureFailures[0].assertions[0].message}${saved}`);
     const before = infrastructureFailures.length - after.length;
-    throw new Error(`${infrastructureFailures.length} trial(s) could not be scored${before ? ` (${before} before the agent could run, ${after.length} after it ran)` : ''}: ContextTest failed while measuring or checking the agent's work, so the outcome says nothing about the agent. The experiment is invalid.\nFirst failure after the agent ran: ${after[0].assertions[0].message}`);
+    throw new Error(`${infrastructureFailures.length} trial(s) could not be scored${before ? ` (${before} before the agent could run, ${after.length} after it ran)` : ''}: ContextTest failed while measuring or checking the agent's work, so the outcome says nothing about the agent. The experiment is invalid.\nFirst failure after the agent ran: ${after[0].assertions[0].message}${saved}`);
   }
   return trialResults;
+}
+
+// For a resumed run, before anything is written: check that it is still the
+// same experiment and decide which finished trials to keep (every complete
+// (task, attempt) block in the journal). A fresh run keeps nothing.
+export async function planResume({ run, jobs, state, resumed }) {
+  if (!resumed) return new Map();
+  verifyResumable(resumed.manifest, state);
+  const kept = keptTrials(jobs, resumed.trials);
+  // Worktrees an interrupted run kept (--keep-worktrees) would collide with
+  // the trials that run again.
+  const blocking = [];
+  for (const job of jobs) {
+    const worktree = path.join(run.worktreeRoot, trialId(job));
+    if (!kept.has(trialId(job)) && await exists(worktree)) blocking.push(worktree);
+  }
+  if (blocking.length) throw new Error(`Worktrees kept from the interrupted run are in the way of the trials that still have to run: ${blocking.slice(0, 3).join(', ')}${blocking.length > 3 ? ', …' : ''}. Remove them (git worktree remove --force <path>), then resume.`);
+  return kept;
+}
+
+// Once the run's directories exist: a fresh run records what it is in
+// resume.json; a resumed run rewrites its journal to hold exactly the kept
+// trials, so a dropped half-pair is never counted.
+export async function startJournal({ run, jobs, state, resumed, kept }) {
+  if (!resumed) return writeResumeState(run.artifactRoot, state);
+  return writeJournal(path.join(run.artifactRoot, JOURNAL_FILE), jobs.map((job) => kept.get(trialId(job))).filter(Boolean));
+}
+
+// What resume.json records about a run, and what --resume compares.
+export function resumeState({ kind, run, config, instructions, agents, options }) {
+  return { kind, runId: run.runId, startedAt: new Date().toISOString(), configDigest: configDigest(config), trials: config.trials ?? null, options, taskRefs: run.taskRefs, instructions, agents };
+}
+
+// For --resume: the interrupted run's state, and the configuration as it
+// was run, with the attempts and seed the run started with.
+export async function resumeContext({ config, root, runId, reportDir, kind }) {
+  if (!runId) return { config, resumed: null };
+  const repository = await assertGitRepository(root);
+  const resumed = await loadResumeState({ repository, runId, reportDir, kind });
+  const { trials, ...rest } = config;
+  const restored = resumed.manifest.trials === null ? rest : { ...config, trials: resumed.manifest.trials };
+  return { config: restored, resumed };
 }
 
 export async function writeReport({ run, report, render, keepWorktrees = false }) {
   await writeJson(report.artifacts.json, report);
   await writeFile(report.artifacts.html, render(report), 'utf8');
-  // report.json now holds every trial, so the running journal is redundant.
-  await rm(path.join(run.artifactRoot, 'trials.jsonl'), { force: true });
+  // report.json now holds every trial, so the journal and the resume state
+  // are redundant.
+  await rm(path.join(run.artifactRoot, JOURNAL_FILE), { force: true });
+  await rm(path.join(run.artifactRoot, RESUME_FILE), { force: true });
   if (!keepWorktrees) await rm(run.worktreeRoot, { recursive: true, force: true }).catch(() => {});
 }
 
@@ -350,21 +424,29 @@ export function runtimeMetadata(agents) {
   return { node: process.version, platform: os.platform(), arch: os.arch(), agents };
 }
 
-export async function runExperiment({ config, root, taskFilter, keepWorktrees = false, reportDir, onEvent = () => {}, signal }) {
-  const configErrors = validateConfig(config);
+// `resume` is the ID of an interrupted run to continue; its options come from
+// the run itself, so `taskFilter`, and the attempts and seed in `config`,
+// are taken from what that run started with.
+export async function runExperiment({ config: given, root, taskFilter: requestedTask, keepWorktrees = false, reportDir, configPath, onEvent = () => {}, signal, resume }) {
+  const configErrors = validateConfig(given);
   if (configErrors.length) throw new Error(`Invalid ContextTest configuration:\n- ${configErrors.join('\n- ')}`);
-  const run = await prepareRun({ config, root, taskFilter, reportDir });
+  const { config, resumed } = await resumeContext({ config: given, root, runId: resume, reportDir, kind: 'experiment' });
+  const taskFilter = resumed ? resumed.manifest.options?.taskFilter ?? undefined : requestedTask;
+  const run = await prepareRun({ config, root, taskFilter, reportDir, resume: resumed && { runId: resume, artifactRoot: resumed.artifactRoot, taskRefs: resumed.manifest.taskRefs } });
   const instructionFile = config.instructionFile ?? 'AGENTS.md';
   const agents = variantAgents(config);
   const instructions = await Promise.all(config.variants.map((variant) => describeInstructions({ root, variant })));
   const arms = config.variants.map((variant, index) => ({ name: variant.name, variant, agent: agents[index], delivery: deliveryFor(agents[index].provider, instructionFile) }));
   const agentRuntime = await runAgentVersions(agents, config.environment);
-  await run.createDirectories();
   const attempts = config.trials?.attempts ?? 3;
   const order = trialOrder(config);
   const jobs = scheduleTrials({ tasks: run.tasks, arms, attempts, seed: order.seed });
-  onEvent({ type: 'experiment:start', runId: run.runId, jobs: jobs.length, ...order });
-  const trialResults = await executeTrials({ config, root, run, jobs, keepWorktrees, onEvent, signal });
+  const state = resumeState({ kind: 'experiment', run, config, instructions: instructions.map((item) => item.digest), agents: agentRuntime, options: { taskFilter: taskFilter ?? null } });
+  const kept = await planResume({ run, jobs, state, resumed });
+  await run.createDirectories();
+  await startJournal({ run, jobs, state, resumed, kept });
+  onEvent({ type: 'experiment:start', runId: run.runId, jobs: jobs.length, resumed: kept.size, ...order });
+  const trialResults = await executeTrials({ config, root, run, jobs, kept, keepWorktrees, onEvent, signal, resume: resumeCommand('experiment', run.runId, { configPath, reportDir }) });
   const { variants, comparison, taskResults } = analyzeExperiment({
     variants: arms.map((arm, index) => ({
       name: arm.name,
@@ -397,6 +479,7 @@ export async function runExperiment({ config, root, taskFilter, keepWorktrees = 
       setupCommands: config.setup?.commands?.length ?? 0,
       configDigest: configDigest(config),
       ...order,
+      ...(kept.size ? { resumedTrials: kept.size } : {}),
     },
     runtime: runtimeMetadata(agentRuntime),
     tasks: run.tasks.map(({ name }) => name),
