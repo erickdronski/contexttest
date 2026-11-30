@@ -203,3 +203,30 @@ test('a completed run leaves only report.json and report.html in the report dire
   const { readdir } = await import('node:fs/promises');
   assert.deepEqual((await readdir(path.join(root, 'out'))).sort(), ['report.html', 'report.json']);
 });
+
+test('doctor resolves a custom agent command without running it', { skip: process.platform === 'win32' }, async () => {
+  const root = await repository();
+  const record = path.join(root, 'invoked.txt');
+  const agent = path.join(root, 'my-agent');
+  await writeFile(agent, `#!/bin/sh\necho "invoked with: $* ; MY_API_KEY=$MY_API_KEY" > "${record}"\n`, { mode: 0o755 });
+  const configPath = path.join(root, 'contexttest.json');
+  const config = JSON.parse(await readFile(configPath, 'utf8'));
+  config.agent = { provider: 'command', command: [agent, '{prompt}'], timeoutMinutes: 1 };
+  await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`);
+  const { stdout } = await exec(process.execPath, [cli, 'doctor'], { cwd: root, env: { ...process.env, MY_API_KEY: 'sk-fake-0123456789abcdefghij' } }).catch((error) => error);
+  assert.match(stdout, new RegExp(`✓ ${agent.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} +${agent.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  await assert.rejects(() => access(record), 'doctor must not execute a custom agent');
+});
+
+test('doctor fails a known agent whose --version does not work', { skip: process.platform === 'win32' }, async () => {
+  const root = await repository();
+  const broken = path.join(root, 'broken-codex');
+  await writeFile(broken, '#!/bin/sh\nexit 3\n', { mode: 0o755 });
+  const configPath = path.join(root, 'contexttest.json');
+  const config = JSON.parse(await readFile(configPath, 'utf8'));
+  config.agent = { provider: 'codex', executable: broken, timeoutMinutes: 1 };
+  await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`);
+  const result = await contexttest(root, 'doctor');
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /× .*broken-codex +.*broken-codex --version exited with code 3/);
+});

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { configWarnings, createStarterConfig, loadConfig, variantAgents } from './lib/config.mjs';
 import { runExperiment } from './lib/engine.mjs';
 import { withInterrupts } from './lib/interrupt.mjs';
-import { deliveryFor, deliveryWarning, ISOLATION_ENV, ISOLATION_FLAGS } from './lib/adapters.mjs';
+import { agentEnvironment, deliveryFor, deliveryWarning, ISOLATION_ENV, ISOLATION_FLAGS } from './lib/adapters.mjs';
 import { assertGitRepository, currentCommit, pathExistsAtRef } from './lib/git.mjs';
 import { planAblation, runAblation } from './lib/ablation.mjs';
 import { aggregateReports, loadReports, writeAggregate } from './lib/aggregate.mjs';
@@ -138,13 +138,18 @@ async function aggregate(positional, flags) {
 
 async function doctor(flags) {
   const checks = [];
-  const checkExecutable = async (name) => {
-    const executable = await findExecutable(name);
+  // Only known tools are probed with --version, and agents only with the
+  // environment a trial would give them. A custom agent command is never
+  // run: an arbitrary executable may not treat --version as harmless.
+  const checkExecutable = async (name, { probe = false, env = process.env, cwd } = {}) => {
+    const executable = await findExecutable(name, process.env, cwd);
     if (!executable) { checks.push({ name, pass: false, detail: 'not found on PATH' }); return; }
-    const result = await runProcess(executable, ['--version'], { timeoutMs: 10_000, env: process.env });
-    checks.push({ name, pass: true, detail: result.code === 0 ? (result.stdout || result.stderr).trim().split('\n')[0] : executable });
+    if (!probe) { checks.push({ name, pass: true, detail: executable }); return; }
+    const result = await runProcess(executable, ['--version'], { timeoutMs: 10_000, env });
+    const works = result.code === 0 && !result.timedOut;
+    checks.push({ name, pass: works, detail: works ? (result.stdout || result.stderr).trim().split('\n')[0] || executable : `${executable} --version ${result.timedOut ? 'timed out' : `exited with code ${result.code}`}` });
   };
-  await checkExecutable('git');
+  await checkExecutable('git', { probe: true });
   let loaded;
   try { loaded = await loadConfig(process.cwd(), valueFlag(flags, 'config')); checks.push({ name: 'configuration', pass: true, detail: loaded.configPath }); }
   catch (error) { checks.push({ name: 'configuration', pass: false, detail: error.message }); }
@@ -199,8 +204,14 @@ async function doctor(flags) {
       checks.push({ name: `assertion:${command}`, pass: Boolean(executable), detail: executable ?? 'not found on PATH' });
     }
   }
-  const executables = new Set(agents.filter((agent) => agent.provider !== 'mock').map((agent) => agent.provider === 'command' ? agent.command[0] : agent.executable ?? agent.provider));
-  for (const executable of executables) await checkExecutable(executable);
+  const probed = new Set();
+  for (const agent of agents.filter((item) => item.provider !== 'mock')) {
+    const executable = agent.provider === 'command' ? agent.command[0] : agent.executable ?? agent.provider;
+    if (probed.has(executable)) continue;
+    probed.add(executable);
+    if (agent.provider === 'command') await checkExecutable(executable, { cwd: loaded.root });
+    else await checkExecutable(executable, { probe: true, env: agentEnvironment(agent, loaded.config.environment) });
+  }
   if (agents.some((agent) => agent.provider === 'mock')) for (const task of loaded.config.tasks) {
     const executable = await findExecutable(task.mock.command[0]);
     checks.push({ name: `mock:${task.name}`, pass: Boolean(executable), detail: executable ?? `${task.mock.command[0]} not found on PATH` });
