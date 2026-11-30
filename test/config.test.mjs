@@ -204,3 +204,16 @@ test('the instruction file cannot live inside .git', () => {
   config.instructionFile = '.git/config';
   assert.match(validateConfig(config).join('\n'), /instructionFile cannot be inside a \.git directory/);
 });
+
+test('the schema states the value rules the runtime enforces where JSON Schema can', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const schema = JSON.parse(await readFile(new URL('../schema/contexttest.schema.json', import.meta.url), 'utf8'));
+  const agent = schema.$defs.agent;
+  for (const field of ['model', 'executable']) assert.equal(agent.properties[field].minLength, 1, `agent.${field}`);
+  assert.equal(schema.properties.baseRef.minLength, 1);
+  assert.equal(schema.properties.tasks.items.properties.ref.minLength, 1);
+  assert.ok(agent.allOf.some((rule) => rule.if.properties.provider?.const === 'command' && rule.then.required.includes('command')), 'a command agent needs a command');
+  const variableName = '^[A-Za-z_][A-Za-z0-9_]*$';
+  assert.equal(schema.properties.environment.properties.allow.items.pattern, variableName);
+  assert.equal(schema.properties.environment.properties.set.propertyNames.pattern, variableName);
+});

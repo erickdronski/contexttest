@@ -9,8 +9,8 @@
     "$schema": { "type": "string" },
     "version": { "const": 1 },
     "project": { "type": "string", "minLength": 1 },
-    "baseRef": { "type": "string", "default": "HEAD" },
-    "instructionFile": { "type": "string", "default": "AGENTS.md" },
+    "baseRef": { "type": "string", "minLength": 1, "default": "HEAD" },
+    "instructionFile": { "type": "string", "minLength": 1, "default": "AGENTS.md", "description": "Relative path inside the repository, outside .git." },
     "agent": { "type": "object", "$ref": "#/$defs/agent", "required": ["provider"] },
     "trials": {
       "type": "object",
@@ -38,9 +38,9 @@
       "additionalProperties": false,
       "properties": {
         "inherit": { "type": "boolean", "default": false },
-        "allow": { "type": "array", "items": { "type": "string" } },
-        "deny": { "type": "array", "items": { "type": "string" } },
-        "set": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } }
+        "allow": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" } },
+        "deny": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" } },
+        "set": { "type": "object", "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }, "additionalProperties": { "type": ["string", "number", "boolean"] } }
       }
     },
     "variants": {
@@ -75,7 +75,7 @@
         "properties": {
           "name": { "type": "string", "minLength": 1 },
           "prompt": { "type": "string", "minLength": 1 },
-          "ref": { "type": "string" },
+          "ref": { "type": "string", "minLength": 1 },
           "mock": {
             "type": "object",
             "additionalProperties": false,
@@ -93,17 +93,21 @@
       "additionalProperties": false,
       "properties": {
         "provider": { "enum": ["codex", "claude", "command", "mock"] },
-        "model": { "type": "string" },
-        "executable": { "type": "string" },
+        "model": { "type": "string", "minLength": 1 },
+        "executable": { "type": "string", "minLength": 1 },
         "command": { "type": "array", "minItems": 1, "prefixItems": [{ "type": "string", "minLength": 1 }], "items": { "type": "string" } },
         "timeoutMinutes": { "type": "number", "exclusiveMinimum": 0, "maximum": 1440 },
         "maxTurns": { "type": "integer", "minimum": 1, "maximum": 1000 },
         "permissionMode": { "enum": ["default", "acceptEdits", "plan", "bypassPermissions"] },
-        "allowedTools": { "type": "array", "items": { "type": "string" } },
-        "disallowedTools": { "type": "array", "items": { "type": "string" } },
+        "allowedTools": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "disallowedTools": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "ignoreUserConfig": { "type": "boolean" },
         "isolate": { "type": "boolean", "description": "Keep the experimenter's user-level agent setup out of trials. Claude Code: --strict-mcp-config --setting-sources project,local. Codex: --ignore-user-config." }
-      }
+      },
+      "allOf": [
+        { "if": { "required": ["provider"], "properties": { "provider": { "const": "command" } } }, "then": { "required": ["command"] } },
+        { "if": { "required": ["isolate"], "properties": { "isolate": { "const": true } } }, "then": { "properties": { "provider": { "enum": ["codex", "claude"] } } } }
+      ]
     },
     "assertion": {
       "type": "object",

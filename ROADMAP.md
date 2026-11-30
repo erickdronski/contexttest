@@ -16,7 +16,7 @@ ContextTest follows evidence, not feature volume.
 
 - [x] Exact paired pass/fail analysis and task-level breakdowns
 - [x] Per-trial setup commands excluded from agent metrics
-- [x] Runtime validation aligned with the documented schema
+- [x] Runtime validation aligned with the documented schema: the same keys in every object (tested), the same types and bounds; the runtime alone checks what JSON Schema cannot express, such as path containment, duplicate names, and settings inherited from the top-level agent
 - [x] Clean-install tarball smoke test
 - [x] Reproducibility metadata and resolved task commits
 
