@@ -12,6 +12,7 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Added
 
+- Each trial snapshots the state its worktree shares with the main repository (refs, including branches, tags, and the stash; local configuration; hook files; the main checkout) before and after the agent runs. Changes are recorded on the trial as `sharedStateChanges`, listed in its HTML trial card, and summarized in a `shared-state` report warning. Descriptions name keys and paths, never configuration values.
 - `contexttest doctor` checks that every assertion command's executable can be found.
 - `contexttest run`, `ablate`, the Action, and `doctor` warn when a task has no assertions, since only the agent's exit code then decides pass or fail.
 - A documentation test requires every fenced `text` block that quotes ContextTest output, in the README, `docs/`, and the example READMEs, to be lines the reporter prints for a committed example report.

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { evaluateAssertions } from './assertions.mjs';
 import { agentStartFailure, agentVersion, CLAUDE_BRIDGE_IMPORT, deliveryFor, deliveryWarning, describeInvocation, runAgent } from './adapters.mjs';
-import { applyDeliveryBridge, applyVariant, assertGitRepository, createWorktree, currentCommit, headCommit, readVariantInstructions, removeWorktree, snapshotTrialBaseline } from './git.mjs';
+import { applyDeliveryBridge, applyVariant, assertGitRepository, createWorktree, currentCommit, describeSharedStateChanges, headCommit, readVariantInstructions, removeWorktree, sharedStateSnapshot, snapshotTrialBaseline } from './git.mjs';
 import { validateConfig, variantAgents } from './config.mjs';
 import { renderHtmlReport } from './reporter.mjs';
 import { assessTreatmentDelivery, compareVariants, pairTrials, summarizeTrials } from './stats.mjs';
@@ -58,6 +58,18 @@ export async function describeInstructions({ root, variant }) {
     bytes: content?.length ?? 0,
     digest: content ? createHash('sha256').update(content).digest('hex') : null,
   };
+}
+
+// Worktrees share refs, configuration, hooks, and the stash with the main
+// repository, and an agent can write outside its worktree. Changes found
+// during a trial are reported; ContextTest does not undo them.
+export function sharedStateWarnings(trials, concurrency = 1) {
+  const changed = trials.filter((trial) => trial?.sharedStateChanges?.length);
+  if (!changed.length) return [];
+  const listed = changed.slice(0, 5).map((trial) => `${trial.id}: ${trial.sharedStateChanges.slice(0, 6).join(', ')}${trial.sharedStateChanges.length > 6 ? ', …' : ''}`).join('; ');
+  const more = changed.length > 5 ? `; and ${changed.length - 5} more trial(s)` : '';
+  const overlap = concurrency > 1 ? ' Trials ran concurrently, so a change is attributed to every trial that was running at the time.' : '';
+  return [{ code: 'shared-state', message: `${changed.length} trial(s) changed state outside their worktree that the main repository and later trials share: ${listed}${more}.${overlap} ContextTest does not undo these changes; check the repository (git config --local --list, git for-each-ref, the hooks directory, the main checkout) before you commit or trust the results.` }];
 }
 
 export function deliveryWarnings(comparison) {
@@ -144,8 +156,11 @@ export async function prepareRun({ config, root, taskFilter, reportDir }) {
   const taskRefs = {};
   for (const task of tasks) taskRefs[task.name] = await currentCommit(repository, task.ref ?? config.baseRef ?? 'HEAD');
   const resolvedCommits = [...new Set(Object.values(taskRefs))];
+  // ContextTest's own directories change during a run; they are not agent
+  // changes to the main checkout.
+  const sharedStateExclusions = [stateRoot, artifactRoot].filter((target) => isPathInside(repository, target)).map((target) => path.relative(repository, target).split(path.sep).join('/')).filter(Boolean);
   return {
-    repository, runId, stateRoot, worktreeBase, worktreeRoot, artifactRoot, tasks, taskRefs,
+    repository, runId, stateRoot, worktreeBase, worktreeRoot, artifactRoot, tasks, taskRefs, sharedStateExclusions,
     commit: resolvedCommits.length === 1 ? resolvedCommits[0] : null,
     async createDirectories() {
       await ensureSafeStateDirectory(stateRoot, repository);
@@ -235,11 +250,13 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
       await runSetupCommands(config, worktree);
       checkpoint();
       const baseline = await snapshotTrialBaseline(worktree);
+      const sharedBefore = await sharedStateSnapshot(run.repository, { exclude: run.sharedStateExclusions ?? [] });
       const started = Date.now();
       const agentResult = await runAgent({ agent: arm.agent, prompt: job.task.prompt, cwd: worktree, environment: config.environment, mock: job.task.mock });
       // The agent's own wall-clock time: setup ran before `started`, and
       // assertions run after this point.
       const durationMs = Date.now() - started;
+      const sharedStateChanges = describeSharedStateChanges(sharedBefore, await sharedStateSnapshot(run.repository, { exclude: run.sharedStateExclusions ?? [] }));
       checkpoint();
       const startFailure = agentStartFailure(arm.agent, agentResult);
       if (startFailure) throw new Error(startFailure);
@@ -256,6 +273,7 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
         stdout: agentResult.stdout.slice(-10_000), stderr: agentResult.stderr.slice(-10_000),
         ...(bridge ? { bridge } : {}),
         ...(headMoved ? { headMoved: true } : {}),
+        ...(sharedStateChanges.length ? { sharedStateChanges } : {}),
       };
       checkpoint();
       await appendFile(journal, `${JSON.stringify(trial)}\n`, 'utf8');
@@ -364,6 +382,7 @@ export async function runExperiment({ config, root, taskFilter, keepWorktrees = 
       ...deliveryMessages.map((message) => ({ code: 'delivery', message })),
       ...(treatment.differs.length === 2 ? [{ code: 'confounded', message: treatment.summary }] : []),
       ...deliveryWarnings(comparison),
+      ...sharedStateWarnings(trialResults, config.trials?.concurrency ?? 1),
     ],
     artifacts: { json: path.join(run.artifactRoot, 'report.json'), html: path.join(run.artifactRoot, 'report.html') },
   };

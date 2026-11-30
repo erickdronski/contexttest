@@ -409,11 +409,12 @@ Authentication must be configured for the selected agent in your workflow. Conte
 
 ## Safety model
 
-Running an autonomous coding agent executes model-generated actions. A Git worktree protects your working copy from accidental edits, but it is not a security boundary.
+Running an autonomous coding agent executes model-generated actions. A Git worktree protects your working copy from accidental edits, but it is not a security boundary. Every worktree shares the repository's configuration, hooks, branches, tags, and stash, so an agent can change them, and it can write anywhere your user account can.
 
 ContextTest therefore:
 
-- Uses detached worktrees and removes them after each run
+- Uses detached worktrees and removes them after each run, and after an interrupt
+- Compares shared repository state (refs, local configuration, hook files, the main checkout) before and after each agent run, and warns when an agent changed it; it does not undo the change
 - Never enables permission or sandbox bypass by default
 - Offers `agent.isolate` to keep user-level agent plugins, hooks, settings, MCP servers, and Claude Code's shared auto-memory out of trials
 - Strips environment variables except a small runtime allowlist

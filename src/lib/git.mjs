@@ -1,4 +1,4 @@
-import { copyFile, lstat, mkdir, readFile, readlink, realpath, rm, unlink, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, readdir, readFile, readlink, realpath, rm, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { exists, isPathInside, runProcess } from './utils.mjs';
 
@@ -173,6 +173,63 @@ export async function diffStats(worktree, baseline = 'HEAD') {
     } catch { /* Unreadable and binary files still count as changed files, but not text lines. */ }
   }
   return { additions, deletions, total: additions + deletions };
+}
+
+// Everything a trial worktree shares with the main repository and the user's
+// checkout: refs (branches, tags, the stash), local configuration, hook
+// files, and the main working tree. Paths under `exclude` (ContextTest's own
+// state and report directories) are ignored. Values are kept only to compare
+// them; descriptions of a change name keys and paths, never config values,
+// which can hold credentials.
+export async function sharedStateSnapshot(repository, { exclude = [] } = {}) {
+  const [refs, config, commonDir, status] = await Promise.all([
+    git(['for-each-ref', '--format=%(objectname) %(refname)'], repository),
+    git(['config', '--local', '--null', '--list'], repository, { allowFailure: true }),
+    git(['rev-parse', '--git-common-dir'], repository),
+    git(['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--untracked-files=normal', '--ignore-submodules'], repository),
+  ]);
+  const refMap = new Map(refs.stdout.split('\n').filter(Boolean).map((line) => { const space = line.indexOf(' '); return [line.slice(space + 1), line.slice(0, space)]; }));
+  const configMap = new Map();
+  for (const entry of nulSeparated(config.stdout)) {
+    const newline = entry.indexOf('\n');
+    const key = newline === -1 ? entry : entry.slice(0, newline);
+    configMap.set(key, [...(configMap.get(key) ?? []), newline === -1 ? '' : entry.slice(newline + 1)]);
+  }
+  const hooks = new Map();
+  const hooksDirectory = path.join(path.resolve(repository, commonDir.stdout.trim()), 'hooks');
+  for (const name of await readdir(hooksDirectory).catch(() => [])) {
+    const details = await lstat(path.join(hooksDirectory, name)).catch(() => null);
+    if (details) hooks.set(name, `${details.size}:${details.mtimeMs}`);
+  }
+  const excluded = (file) => exclude.some((prefix) => file === prefix || file.startsWith(`${prefix}/`));
+  const checkout = new Map();
+  const entries = nulSeparated(status.stdout);
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index];
+    if (/^[RC]/.test(entry)) index += 1;
+    const file = entry.slice(3).replace(/\/$/, '');
+    if (!file || excluded(file)) continue;
+    const details = await lstat(path.join(repository, file)).catch(() => null);
+    checkout.set(file, `${entry.slice(0, 2)}:${details ? `${details.size}:${details.mtimeMs}` : 'missing'}`);
+  }
+  return { refs: refMap, config: configMap, hooks, checkout };
+}
+
+// Plain descriptions of what changed between two snapshots.
+export function describeSharedStateChanges(before, after) {
+  const changes = [];
+  const compare = (field, label, same = (left, right) => left === right) => {
+    for (const [key, value] of after[field]) {
+      if (!before[field].has(key)) changes.push(`${label} ${key} added`);
+      else if (!same(before[field].get(key), value)) changes.push(`${label} ${key} changed`);
+    }
+    for (const key of before[field].keys()) if (!after[field].has(key)) changes.push(`${label} ${key} removed`);
+  };
+  compare('refs', 'ref');
+  compare('config', 'config', (left, right) => JSON.stringify(left) === JSON.stringify(right));
+  compare('hooks', 'hook');
+  compare('checkout', 'main checkout file');
+  return changes;
 }
 
 export async function currentCommit(root, ref = 'HEAD') {

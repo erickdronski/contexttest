@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { deliveryFor, deliveryWarning, describeInvocation } from './adapters.mjs';
 import { validateConfig, variantAgents } from './config.mjs';
-import { configDigest, describeAgent, executeTrials, prepareRun, runAgentVersions, runtimeMetadata, scheduleTrials, trialOrder, writeReport } from './engine.mjs';
+import { configDigest, describeAgent, executeTrials, prepareRun, runAgentVersions, runtimeMetadata, scheduleTrials, sharedStateWarnings, trialOrder, writeReport } from './engine.mjs';
 import { readVariantInstructions } from './git.mjs';
 import { renderAblationHtml } from './reporter.mjs';
 import { selectSections, splitSections, withoutSection } from './sections.mjs';
@@ -165,6 +165,7 @@ export async function runAblation({ config, root, variantName, level = 2, sectio
     warnings: [
       ...[deliveryWarning(plan.agent.provider, delivery)].filter(Boolean).map((message) => ({ code: 'delivery', message })),
       ...effects.filter((effect) => effect.comparison.treatmentDelivery === 'doubtful').map((effect) => ({ code: 'treatment-delivery', message: `Treatment delivery is doubtful for §${effect.section.index} ${effect.section.title}. ${effect.comparison.deliveryCheck.reason}` })),
+      ...sharedStateWarnings(trialResults, config.trials?.concurrency ?? 1),
     ],
     artifacts: { json: path.join(run.artifactRoot, 'report.json'), html: path.join(run.artifactRoot, 'report.html') },
   };

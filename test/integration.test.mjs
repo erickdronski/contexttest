@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import os from 'node:os';
@@ -213,4 +213,35 @@ test('a missing assertion executable invalidates the experiment and says it happ
   await assert.rejects(() => runExperiment({ config, root }), /2 trial\(s\) could not be scored: ContextTest failed while measuring or checking the agent's work[\s\S]*First failure after the agent ran: Assertion command contexttest-definitely-missing-check could not start/);
   const listed = await exec('git', ['worktree', 'list', '--porcelain'], { cwd: root });
   assert.equal(listed.stdout.split('\n').filter((line) => line.startsWith('worktree ')).length, 1);
+});
+
+test('an agent that changes shared repository state is reported, in its trial and as a warning', async () => {
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'contexttest-shared-state-')));
+  await git(root, 'init');
+  await writeFile(path.join(root, 'value.txt'), 'original\n');
+  await writeFile(path.join(root, 'agent.mjs'), `
+    import { existsSync, writeFileSync } from 'node:fs';
+    import { execFileSync } from 'node:child_process';
+    import path from 'node:path';
+    if (existsSync('AGENTS.md')) {
+      execFileSync('git', ['config', 'core.hooksPath', '/tmp/agent-hooks']);
+      execFileSync('git', ['branch', 'agent-branch']);
+      writeFileSync(path.join(process.env.MAIN_REPOSITORY, 'ESCAPED.txt'), 'outside\\n');
+    }
+  `);
+  await git(root, 'add', '.');
+  await git(root, 'commit', '-m', 'fixture');
+  const config = {
+    version: 1, project: 'shared-state', agent: { provider: 'mock', timeoutMinutes: 1 }, trials: { attempts: 1 },
+    environment: { set: { MAIN_REPOSITORY: root } },
+    variants: [{ name: 'without', disabled: true }, { name: 'with', content: 'Rules\n' }],
+    tasks: [{ name: 'task', prompt: 'do it', mock: { command: [process.execPath, 'agent.mjs'] } }],
+  };
+  const report = await runExperiment({ config, root });
+  assert.equal(report.variants[0].trials[0].sharedStateChanges, undefined, 'the arm that changed nothing records nothing');
+  assert.deepEqual(report.variants[1].trials[0].sharedStateChanges, ['ref refs/heads/agent-branch added', 'config core.hookspath added', 'main checkout file ESCAPED.txt added']);
+  const warning = report.warnings.find((item) => item.code === 'shared-state');
+  assert.match(warning.message, /1 trial\(s\) changed state outside their worktree[\s\S]*task-with-1: ref refs\/heads\/agent-branch added, config core\.hookspath added/);
+  assert.equal(warning.message.includes('/tmp/agent-hooks'), false, 'config values never enter the report');
+  assert.match(await readFile(report.artifacts.html, 'utf8'), /Changed outside the worktree/);
 });

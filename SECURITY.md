@@ -20,7 +20,7 @@ You should receive an acknowledgment within five business days.
 
 ## Threat model
 
-ContextTest orchestrates autonomous coding tools that can execute commands. Detached Git worktrees isolate repository changes but do not isolate the host filesystem, network, credentials, or external MCP tools.
+ContextTest orchestrates autonomous coding tools that can execute commands. Detached Git worktrees isolate repository changes but do not isolate the host filesystem, network, credentials, or external MCP tools. Worktrees also share the main repository's refs, stash, local configuration, and hooks: an agent can, for example, set `core.hooksPath` so that your next commit runs code it chose. ContextTest snapshots that shared state and the main checkout around each agent run and reports any change as a `shared-state` warning; it does not revert it.
 
 Configured setup and assertion commands are trusted code and execute with the same host-level access as ContextTest. Commands are spawned as argument arrays without a shell, but the executable itself can perform arbitrary actions. Review configuration changes with the same care as workflow changes.
 

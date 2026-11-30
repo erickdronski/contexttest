@@ -92,7 +92,7 @@ function trialCard(trial, index) {
     <summary><span class="trial-index">${String(index + 1).padStart(2, '0')}</span><span>${escapeHtml(trial.task)}</span><strong>${trial.passed ? 'PASS' : 'FAIL'}</strong><small>${formatDuration(trial.durationMs)} · ${trial.files.length} files · ${trial.diff.total} lines</small></summary>
     <div class="trial-body">
       <h4>Assertions</h4>
-      <ul>${trial.assertions.map((item) => `<li class="${item.pass ? 'ok' : 'bad'}"><span>${item.pass ? '✓' : '×'}</span>${escapeHtml(item.message)}</li>`).join('')}</ul>${trial.headMoved ? '<p>The agent moved HEAD (it committed, reset, or checked out). Changes are measured against the commit the trial started from.</p>' : ''}
+      <ul>${trial.assertions.map((item) => `<li class="${item.pass ? 'ok' : 'bad'}"><span>${item.pass ? '✓' : '×'}</span>${escapeHtml(item.message)}</li>`).join('')}</ul>${trial.headMoved ? '<p>The agent moved HEAD (it committed, reset, or checked out). Changes are measured against the commit the trial started from.</p>' : ''}${trial.sharedStateChanges?.length ? `<h4>Changed outside the worktree</h4><pre>${escapeHtml(trial.sharedStateChanges.join('\n'))}</pre>` : ''}
       ${failed.length ? `<h4>Agent diagnostics</h4><pre>${escapeHtml((trial.stderr || trial.stdout || 'No diagnostic output.').slice(-6000))}</pre>` : ''}
       <h4>Changed files</h4><pre>${escapeHtml(trial.files.join('\n') || 'No files changed.')}</pre>
     </div>
