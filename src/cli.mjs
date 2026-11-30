@@ -5,7 +5,7 @@ import { configWarnings, createStarterConfig, loadConfig, suggestKey, variantAge
 import { runExperiment } from './lib/engine.mjs';
 import { withInterrupts } from './lib/interrupt.mjs';
 import { agentEnvironment, deliveryFor, deliveryWarning, ISOLATION_ENV, ISOLATION_FLAGS } from './lib/adapters.mjs';
-import { assertGitRepository, currentCommit, pathExistsAtRef, persistedGitCredentials } from './lib/git.mjs';
+import { assertGitRepository, currentCommit, hasCommits, pathExistsAtRef, persistedGitCredentials } from './lib/git.mjs';
 import { planAblation, runAblation } from './lib/ablation.mjs';
 import { aggregateReports, loadReports, writeAggregate } from './lib/aggregate.mjs';
 import { renderAblationPlan, renderAblationTerminal, renderAggregateTerminal, renderReport, renderTerminalReport, reportKind } from './lib/reporter.mjs';
@@ -131,6 +131,13 @@ function warn(message) { process.stderr.write(`ContextTest: warning: ${message}\
 async function loadWithOverrides(flags) {
   const loaded = await loadConfig(process.cwd(), valueFlag(flags, 'config'));
   for (const message of configWarnings(loaded.config)) warn(message);
+  // Trials start from a commit, so uncommitted work is silently left out.
+  const repository = await assertGitRepository(loaded.root).catch(() => null);
+  if (repository) {
+    const status = await runProcess('git', ['status', '--porcelain'], { cwd: repository, env: withoutRepositoryGitVariables(), timeoutMs: 10_000 });
+    const changed = status.stdout.split('\n').filter((line) => line && !line.slice(3).startsWith('.contexttest/'));
+    if (changed.length) warn(`${changed.length} uncommitted change(s) in the working tree are not part of the experiment; every trial starts from a commit. Commit them first if the agent should see them.`);
+  }
   const attempts = integerFlag(flags, 'attempts');
   const seed = integerFlag(flags, 'seed');
   if (attempts !== undefined) loaded.config.trials = { ...loaded.config.trials, attempts };
@@ -150,7 +157,12 @@ async function init(flags) {
   if (!await exists(ignore)) await writeFile(ignore, `${marker}\n`, 'utf8');
   else if (!(await readFile(ignore, 'utf8')).split(/\r?\n/).includes(marker)) await appendFile(ignore, `\n${marker}\n`, 'utf8');
   log('Created contexttest.json, AGENTS.candidate.md, and .contexttest/ ignore rule.');
-  log('Next: edit the task and assertions, then run `contexttest run`.');
+  // Name the Git state an experiment needs now, rather than in three
+  // separate failures later.
+  const repository = await assertGitRepository(process.cwd()).catch(() => null);
+  if (!repository) log('This directory is not a Git repository yet. Run `git init`, commit your project, and then continue.');
+  else if (!await hasCommits(repository)) log('This repository has no commits yet. Commit your project before running an experiment: trials start from a commit.');
+  log('Next: replace the example task and assertions in contexttest.json, then run `doctor`, and `run --attempts 1` to check the setup before paying for more attempts. Run them the same way you ran `init` (for example `npx github:erickdronski/contexttest doctor`).');
 }
 
 async function run(flags) {
@@ -246,7 +258,7 @@ async function doctor(flags) {
         try {
           const commit = await currentCommit(repository, task.ref ?? loaded.config.baseRef ?? 'HEAD');
           checks.push({ name: `ref:${task.name}`, pass: true, detail: commit.slice(0, 12) });
-        } catch { checks.push({ name: `ref:${task.name}`, pass: false, detail: `cannot resolve ${task.ref ?? loaded.config.baseRef ?? 'HEAD'}` }); }
+        } catch (error) { checks.push({ name: `ref:${task.name}`, pass: false, detail: error.message }); }
       }
     }
     for (const provider of [...new Set(agents.map((agent) => agent.provider))]) {

@@ -314,3 +314,27 @@ test('progress lines name the first failed check of a failing trial', async () =
   assert.match(result.stdout, /\[\d\/2\] without \/ change \/ 1 {2}FAIL {2}value\.txt does not contain the expected text\./);
   assert.match(result.stdout, /\[\d\/2\] with \/ change \/ 1 {2}PASS\n/);
 });
+
+test('init names the Git state an experiment needs, and run explains a repository without commits', async () => {
+  const plain = await mkdtemp(path.join(os.tmpdir(), 'contexttest-cli-init-'));
+  const outside = await contexttest(plain, 'init');
+  assert.equal(outside.code, 0, outside.stderr);
+  assert.match(outside.stdout, /not a Git repository yet\. Run `git init`, commit your project/);
+  assert.match(outside.stdout, /Next: replace the example task and assertions in contexttest\.json, then run `doctor`, and `run --attempts 1`/);
+  const starter = JSON.parse(await readFile(path.join(plain, 'contexttest.json'), 'utf8'));
+  assert.equal(starter.agent.isolate, true, 'the starter keeps the experimenter\'s agent setup out of trials');
+  await exec('git', ['init'], { cwd: plain, env: gitEnv });
+  const empty = await contexttest(plain, 'init', '--force');
+  assert.match(empty.stdout, /no commits yet\. Commit your project before running an experiment/);
+  const run = await contexttest(plain, 'run', '--attempts', '1');
+  assert.equal(run.code, 1);
+  assert.match(run.stderr, /Cannot resolve HEAD: the repository has no commits yet\. Commit your project, then run ContextTest again\./);
+});
+
+test('run warns that uncommitted changes are not part of the experiment', async () => {
+  const root = await repository();
+  await writeFile(path.join(root, 'value.txt'), 'edited but not committed\n');
+  const result = await contexttest(root, 'run', '--attempts', '1', '--json');
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stderr, /warning: 1 uncommitted change\(s\) in the working tree are not part of the experiment/);
+});

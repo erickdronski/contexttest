@@ -81,7 +81,7 @@ export function createStarterConfig() {
     project: 'my-project',
     baseRef: 'HEAD',
     instructionFile: 'AGENTS.md',
-    agent: { provider: 'codex', timeoutMinutes: 20 },
+    agent: { provider: 'codex', isolate: true, timeoutMinutes: 20 },
     trials: { attempts: 3, concurrency: 1 },
     setup: { commands: [], timeoutMinutes: 10 },
     environment: { inherit: false, allow: [] },

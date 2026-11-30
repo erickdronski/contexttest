@@ -120,7 +120,7 @@ CI runs the check and installation smoke test on Node 20, 22, and 24, plus an Ac
 
 ## Quick start
 
-Requirements: Node.js 20.11+, Git, and either Codex CLI or Claude Code installed and authenticated.
+Requirements: Node.js 20.11+, Git, and either Codex CLI or Claude Code installed and authenticated. ContextTest runs on macOS and Linux; on Windows, use WSL.
 
 ```bash
 npx github:erickdronski/contexttest init

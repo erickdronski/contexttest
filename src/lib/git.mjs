@@ -256,7 +256,13 @@ export async function persistedGitCredentials(repository) {
   return found;
 }
 
+export async function hasCommits(root) {
+  return (await git(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], root, { allowFailure: true })).code === 0;
+}
+
 export async function currentCommit(root, ref = 'HEAD') {
-  const result = await git(['rev-parse', '--verify', `${ref}^{commit}`], root);
-  return result.stdout.trim();
+  const result = await git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], root, { allowFailure: true });
+  if (result.code === 0) return result.stdout.trim();
+  if (!await hasCommits(root)) throw new Error(`Cannot resolve ${ref}: the repository has no commits yet. Commit your project, then run ContextTest again.`);
+  throw new Error(`Cannot resolve ${ref} to a commit. Check baseRef and tasks[].ref in the configuration.`);
 }
