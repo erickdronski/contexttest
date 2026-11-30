@@ -254,11 +254,6 @@ export function parseInteger(value, label) {
   return Number(text);
 }
 
-export function relativeTo(base, target) {
-  const relative = path.relative(base, target);
-  return relative || '.';
-}
-
 // Control characters from agent output (NUL, ESC, and the rest except tab,
 // newline, and carriage return) are shown as their visible Unicode control
 // pictures, so a report never carries raw terminal escapes or NUL bytes.
