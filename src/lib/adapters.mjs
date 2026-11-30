@@ -206,7 +206,7 @@ export async function runAgent({ agent, prompt, cwd, environment, onOutput, mock
   if (agent.provider === 'mock') {
     if (!mock?.command) throw new Error('Mock tasks require mock.command.');
     const [command, ...args] = mock.command.map((part) => interpolate(part, { prompt, cwd }));
-    const result = await runProcess(command, args, { cwd, env, timeoutMs: (agent.timeoutMinutes ?? 5) * 60_000, onStdout: onOutput });
+    const result = await runProcess(command, args, { cwd, env, timeoutMs: (agent.timeoutMinutes ?? 5) * 60_000, onStdout: onOutput, trial: true });
     return { ...result, stdout: redact(result.stdout, secrets), stderr: redact(result.stderr, secrets), usage: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, costUsd: null } };
   }
   const invocation = buildCommand(agent, prompt, cwd);
@@ -215,6 +215,7 @@ export async function runAgent({ agent, prompt, cwd, environment, onOutput, mock
     env,
     timeoutMs: (agent.timeoutMinutes ?? 20) * 60_000,
     onStdout: onOutput,
+    trial: true,
   });
   return {
     ...result,

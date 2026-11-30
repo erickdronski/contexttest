@@ -1,6 +1,7 @@
 import { appendFile } from 'node:fs/promises';
 import { configWarnings, loadConfig } from './lib/config.mjs';
 import { runExperiment } from './lib/engine.mjs';
+import { withInterrupts } from './lib/interrupt.mjs';
 import { agentLabel } from './lib/reporter.mjs';
 import { formatDuration, formatMoney } from './lib/utils.mjs';
 
@@ -26,7 +27,7 @@ async function main() {
   for (const message of configWarnings(loaded.config)) process.stderr.write(`::warning::${escapeCommand(message)}\n`);
   if (input('attempts')) loaded.config.trials = { ...loaded.config.trials, attempts: Number(input('attempts')) };
   if (input('seed')) loaded.config.trials = { ...loaded.config.trials, seed: Number(input('seed')) };
-  const report = await runExperiment({ ...loaded, taskFilter: input('task') || undefined, reportDir: input('report-dir') || undefined });
+  const report = await withInterrupts((signal) => runExperiment({ ...loaded, taskFilter: input('task') || undefined, reportDir: input('report-dir') || undefined, signal }));
   await output('winner', report.comparison.winner);
   await output('report-json', report.artifacts.json);
   await output('report-html', report.artifacts.html);
@@ -39,5 +40,5 @@ async function main() {
 
 main().catch((error) => {
   process.stderr.write(`::error::${escapeCommand(error.message)}\n`);
-  process.exitCode = 1;
+  process.exitCode = error.exitCode ?? 1;
 });

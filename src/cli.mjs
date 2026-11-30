@@ -3,6 +3,7 @@ import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { configWarnings, createStarterConfig, loadConfig, variantAgents } from './lib/config.mjs';
 import { runExperiment } from './lib/engine.mjs';
+import { withInterrupts } from './lib/interrupt.mjs';
 import { deliveryFor, deliveryWarning, ISOLATION_ENV, ISOLATION_FLAGS } from './lib/adapters.mjs';
 import { assertGitRepository, currentCommit, pathExistsAtRef } from './lib/git.mjs';
 import { planAblation, runAblation } from './lib/ablation.mjs';
@@ -63,7 +64,7 @@ async function loadWithOverrides(flags) {
   if (seed !== undefined) loaded.config.trials = { ...loaded.config.trials, seed };
   return loaded;
 }
-function fail(error) { process.stderr.write(`ContextTest: ${error.message}\n`); process.exitCode = 1; }
+function fail(error) { process.stderr.write(`ContextTest: ${error.message}\n`); process.exitCode = error.exitCode ?? 1; }
 
 async function init(flags) {
   const target = path.resolve('contexttest.json');
@@ -81,13 +82,14 @@ async function init(flags) {
 
 async function run(flags) {
   const loaded = await loadWithOverrides(flags);
-  const report = await runExperiment({
+  const report = await withInterrupts((signal) => runExperiment({
     ...loaded,
     taskFilter: valueFlag(flags, 'task'),
     keepWorktrees: Boolean(flags.keepWorktrees),
     reportDir: valueFlag(flags, 'reportDir'),
     onEvent: progress(flags),
-  });
+    signal,
+  }));
   if (flags.json) log(JSON.stringify(report));
   else log(renderTerminalReport(report));
   if (report.comparison.winner === 'baseline') process.exitCode = 2;
@@ -122,7 +124,7 @@ async function ablate(flags) {
     return;
   }
   if (!flags.json) log(`\n${renderAblationPlan(plan)}`);
-  const report = await runAblation({ ...options, keepWorktrees: Boolean(flags.keepWorktrees), reportDir: valueFlag(flags, 'reportDir'), onEvent: progress(flags) });
+  const report = await withInterrupts((signal) => runAblation({ ...options, keepWorktrees: Boolean(flags.keepWorktrees), reportDir: valueFlag(flags, 'reportDir'), onEvent: progress(flags), signal }));
   log(flags.json ? JSON.stringify(report) : renderAblationTerminal(report));
 }
 

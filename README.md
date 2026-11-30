@@ -263,6 +263,7 @@ Exit codes:
 | `0` | Candidate leads or there is no clear winner; an ablation completed |
 | `1` | Configuration or infrastructure failure |
 | `2` | Baseline leads on task success or assertion adherence—in a run or a pooled aggregate; useful as a CI regression gate. Duration never decides a verdict |
+| `130` | Interrupted by Ctrl-C (`143` for SIGTERM): running agents are stopped, worktrees removed, and finished trials kept in `trials.jsonl` in the report directory |
 
 ## Find out which sections earn their place
 

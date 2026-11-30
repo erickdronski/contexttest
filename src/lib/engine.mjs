@@ -1,4 +1,4 @@
-import { lstat, realpath, rm, writeFile } from 'node:fs/promises';
+import { appendFile, lstat, realpath, rm, rmdir, writeFile } from 'node:fs/promises';
 import { createHash, randomBytes } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,11 +10,21 @@ import { renderHtmlReport } from './reporter.mjs';
 import { assessTreatmentDelivery, compareVariants, pairTrials, summarizeTrials } from './stats.mjs';
 import { ensureDir, environmentSecrets, isPathInside, redact, runProcess, safeEnvironment, seededShuffle, slug, stableStringify, timestampId, VERSION, writeJson } from './utils.mjs';
 
-async function pool(items, concurrency, worker) {
+// Raised when the run was interrupted (Ctrl-C, SIGTERM, a cancelled CI job).
+// `exitCode` follows the shell convention: 128 plus the signal number.
+export class InterruptedError extends Error {
+  constructor(message, signal = 'SIGINT') {
+    super(message);
+    this.name = 'InterruptedError';
+    this.exitCode = signal === 'SIGTERM' ? 143 : 130;
+  }
+}
+
+async function pool(items, concurrency, worker, signal) {
   const results = new Array(items.length);
   let cursor = 0;
   async function run() {
-    while (cursor < items.length) {
+    while (cursor < items.length && !signal?.aborted) {
       const index = cursor++;
       results[index] = await worker(items[index], index);
     }
@@ -29,7 +39,7 @@ async function runSetupCommands(config, worktree) {
   const env = safeEnvironment(config.environment);
   const secrets = environmentSecrets(config.environment, { ...process.env, ...env });
   for (const [command, ...args] of commands) {
-    const result = await runProcess(command, args, { cwd: worktree, env, timeoutMs: (config.setup?.timeoutMinutes ?? 10) * 60_000 });
+    const result = await runProcess(command, args, { cwd: worktree, env, timeoutMs: (config.setup?.timeoutMinutes ?? 10) * 60_000, trial: true });
     if (result.code !== 0 || result.timedOut) {
       const outcome = result.timedOut ? 'timed out' : `exited with code ${result.code}`;
       const diagnostics = redact(result.stderr || result.stdout, secrets).slice(-4000);
@@ -195,8 +205,18 @@ export function deliveryRecord(arm) {
 // Run every job in its own detached worktree. Any trial that fails outside
 // the agent's own work (worktree, setup, agent start, or the assertion
 // harness) invalidates the whole experiment.
-export async function executeTrials({ config, root, run, jobs, keepWorktrees = false, onEvent = () => {} }) {
+//
+// Each scored trial is appended to trials.jsonl in the report directory as it
+// finishes, so an interrupted or failed run keeps the work already paid for.
+// The journal is removed once the report is written. When `signal` aborts,
+// no new trial starts, running trials are discarded rather than scored, their
+// worktrees are removed, and an InterruptedError names the journal.
+export async function executeTrials({ config, root, run, jobs, keepWorktrees = false, onEvent = () => {}, signal }) {
   const instructionFile = config.instructionFile ?? 'AGENTS.md';
+  const journal = path.join(run.artifactRoot, 'trials.jsonl');
+  let finished = 0;
+  const interrupted = () => signal?.aborted === true;
+  const checkpoint = () => { if (interrupted()) throw new InterruptedError('Interrupted.', signal.reason); };
   const trialResults = await pool(jobs, config.trials?.concurrency ?? 1, async (job, jobIndex) => {
     const { arm } = job;
     const id = `${slug(job.task.name)}-${slug(arm.name)}-${job.attempt}`;
@@ -211,13 +231,16 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
       created = true;
       await applyVariant({ root, worktree, instructionFile, variant: bridgedVariant(arm) });
       const bridge = arm.delivery.method === 'bridged' ? await applyDeliveryBridge({ worktree, bridge: arm.delivery.bridge, importLine: CLAUDE_BRIDGE_IMPORT, target: instructionFile }) : null;
+      checkpoint();
       await runSetupCommands(config, worktree);
+      checkpoint();
       const baseline = await snapshotTrialBaseline(worktree);
       const started = Date.now();
       const agentResult = await runAgent({ agent: arm.agent, prompt: job.task.prompt, cwd: worktree, environment: config.environment, mock: job.task.mock });
       // The agent's own wall-clock time: setup ran before `started`, and
       // assertions run after this point.
       const durationMs = Date.now() - started;
+      checkpoint();
       const startFailure = agentStartFailure(arm.agent, agentResult);
       if (startFailure) throw new Error(startFailure);
       agentRan = true;
@@ -234,16 +257,28 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
         ...(bridge ? { bridge } : {}),
         ...(headMoved ? { headMoved: true } : {}),
       };
+      checkpoint();
+      await appendFile(journal, `${JSON.stringify(trial)}\n`, 'utf8');
+      finished += 1;
       onEvent({ type: 'trial:complete', trial, index: jobIndex + 1, total: jobs.length });
       return trial;
     } catch (error) {
+      // A trial cut short by an interrupt is neither a result nor a failure.
+      if (error instanceof InterruptedError || interrupted()) return undefined;
       const trial = { id, task: job.task.name, variant: arm.name, attempt: job.attempt, passed: false, score: 0, durationMs: 0, infrastructureError: true, failedAfterAgent: agentRan, assertions: [{ type: 'infrastructure', pass: false, message: error.message }], files: [], diff: { additions: 0, deletions: 0, total: 0 }, usage: {}, exitCode: 1, timedOut: false, stdout: '', stderr: error.stack ?? error.message };
       onEvent({ type: 'trial:error', trial, index: jobIndex + 1, total: jobs.length });
       return trial;
     } finally {
       if (created && !keepWorktrees) await removeWorktree({ repository: run.repository, destination: worktree, worktreeRoot: run.worktreeRoot }).catch(() => {});
     }
-  });
+  }, signal);
+  if (interrupted()) {
+    if (!keepWorktrees) await rm(run.worktreeRoot, { recursive: true, force: true }).catch(() => {});
+    if (!finished) await rmdir(run.artifactRoot).catch(() => {});
+    const kept = keepWorktrees ? `Worktrees were kept under ${run.worktreeRoot}.` : 'Worktrees were removed.';
+    const saved = finished ? `The ${finished} finished trial(s) are saved, one JSON object per line, in ${journal}.` : 'No trial had finished.';
+    throw new InterruptedError(`Interrupted after ${finished} of ${jobs.length} trial(s). Running agents were stopped. ${kept} ${saved}`, signal.reason);
+  }
   const infrastructureFailures = trialResults.filter((trial) => trial.infrastructureError);
   if (infrastructureFailures.length) {
     if (!keepWorktrees) await rm(run.worktreeRoot, { recursive: true, force: true }).catch(() => {});
@@ -258,6 +293,8 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
 export async function writeReport({ run, report, render, keepWorktrees = false }) {
   await writeJson(report.artifacts.json, report);
   await writeFile(report.artifacts.html, render(report), 'utf8');
+  // report.json now holds every trial, so the running journal is redundant.
+  await rm(path.join(run.artifactRoot, 'trials.jsonl'), { force: true });
   if (!keepWorktrees) await rm(run.worktreeRoot, { recursive: true, force: true }).catch(() => {});
 }
 
@@ -269,7 +306,7 @@ export function runtimeMetadata(agents) {
   return { node: process.version, platform: os.platform(), arch: os.arch(), agents };
 }
 
-export async function runExperiment({ config, root, taskFilter, keepWorktrees = false, reportDir, onEvent = () => {} }) {
+export async function runExperiment({ config, root, taskFilter, keepWorktrees = false, reportDir, onEvent = () => {}, signal }) {
   const configErrors = validateConfig(config);
   if (configErrors.length) throw new Error(`Invalid ContextTest configuration:\n- ${configErrors.join('\n- ')}`);
   const run = await prepareRun({ config, root, taskFilter, reportDir });
@@ -283,7 +320,7 @@ export async function runExperiment({ config, root, taskFilter, keepWorktrees = 
   const order = trialOrder(config);
   const jobs = scheduleTrials({ tasks: run.tasks, arms, attempts, seed: order.seed });
   onEvent({ type: 'experiment:start', runId: run.runId, jobs: jobs.length, ...order });
-  const trialResults = await executeTrials({ config, root, run, jobs, keepWorktrees, onEvent });
+  const trialResults = await executeTrials({ config, root, run, jobs, keepWorktrees, onEvent, signal });
   const { variants, comparison, taskResults } = analyzeExperiment({
     variants: arms.map((arm, index) => ({
       name: arm.name,

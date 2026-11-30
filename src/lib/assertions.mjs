@@ -27,7 +27,7 @@ export async function evaluateAssertions({ assertions = [], worktree, agentResul
         const [executable, ...args] = command;
         const env = safeEnvironment(environment);
         const secrets = environmentSecrets(environment, { ...process.env, ...env });
-        const execution = await runProcess(executable, args, { cwd: worktree, env, timeoutMs: (assertion.timeoutMinutes ?? 10) * 60_000 });
+        const execution = await runProcess(executable, args, { cwd: worktree, env, timeoutMs: (assertion.timeoutMinutes ?? 10) * 60_000, trial: true });
         // A check that cannot start says nothing about the agent's work. It
         // invalidates the experiment instead of scoring a failure.
         if (execution.spawnError) throw new Error(`Assertion command ${executable} could not start: ${execution.spawnError}. Check that it is installed and on PATH.`);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { access, mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
@@ -145,4 +145,61 @@ test('doctor fails when an assertion command is not installed', async () => {
   const result = await contexttest(root, 'doctor');
   assert.equal(result.code, 1);
   assert.match(result.stdout, /× assertion:contexttest-definitely-missing-check +not found on PATH/);
+});
+
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+// The baseline arm finishes; the candidate arm starts a grandchild and hangs.
+// Ctrl-C must stop both processes, remove every worktree, keep the finished
+// trial, and exit 130.
+test('an interrupt stops the agent and its children, removes worktrees, and keeps finished trials', { skip: process.platform === 'win32' }, async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'contexttest-cli-interrupt-'));
+  const pidFile = path.join(await mkdtemp(path.join(os.tmpdir(), 'contexttest-pids-')), 'pids.txt');
+  await exec('git', ['init'], { cwd: root, env: gitEnv });
+  await writeFile(path.join(root, 'agent.mjs'), [
+    "import { existsSync, writeFileSync } from 'node:fs';",
+    "import { spawn } from 'node:child_process';",
+    "if (existsSync('AGENTS.md')) {",
+    "  const child = spawn('sleep', ['300'], { stdio: 'ignore' });",
+    "  writeFileSync(process.env.PID_FILE, `${process.pid} ${child.pid}\\n`);",
+    '  setInterval(() => {}, 1000);',
+    '}',
+    '',
+  ].join('\n'));
+  await writeFile(path.join(root, 'contexttest.json'), `${JSON.stringify({
+    version: 1, project: 'interrupt', agent: { provider: 'mock', timeoutMinutes: 5 }, trials: { attempts: 1 },
+    environment: { set: { PID_FILE: pidFile } },
+    variants: [{ name: 'without', disabled: true }, { name: 'with', content: 'Rules\n' }],
+    tasks: [{ name: 'task', prompt: 'do it', mock: { command: [process.execPath, 'agent.mjs'] } }],
+  }, null, 2)}\n`);
+  await exec('git', ['add', '.'], { cwd: root, env: gitEnv });
+  await exec('git', ['commit', '-m', 'fixture'], { cwd: root, env: gitEnv });
+  const child = spawn(process.execPath, [cli, 'run', '--report-dir', 'reports'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+  let stderr = '';
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+  const exited = new Promise((resolve) => child.on('exit', (code) => resolve(code)));
+  let pids = null;
+  for (let waited = 0; !pids && waited < 15_000; waited += 50) {
+    pids = await readFile(pidFile, 'utf8').then((text) => text.trim().split(' ').map(Number)).catch(() => null);
+    if (!pids) await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.ok(pids, 'the hanging agent started');
+  child.kill('SIGINT');
+  assert.equal(await exited, 130, stderr);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  for (const pid of pids) assert.equal(alive(pid), false, `process ${pid} outlived the interrupt`);
+  const listed = await exec('git', ['worktree', 'list', '--porcelain'], { cwd: root });
+  assert.equal(listed.stdout.split('\n').filter((line) => line.startsWith('worktree ')).length, 1, 'only the main checkout remains');
+  const journal = (await readFile(path.join(root, 'reports', 'trials.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(journal.map((trial) => [trial.variant, trial.attempt]), [['without', 1]]);
+  assert.match(stderr, /Interrupted after 1 of 2 trial\(s\)\. Running agents were stopped\. Worktrees were removed\./);
+  await assert.rejects(() => access(path.join(root, 'reports', 'report.json')));
+});
+
+test('a completed run leaves only report.json and report.html in the report directory', async () => {
+  const root = await repository();
+  const result = await contexttest(root, 'run', '--attempts', '1', '--report-dir', 'out', '--json');
+  assert.equal(result.code, 0, result.stderr);
+  const { readdir } = await import('node:fs/promises');
+  assert.deepEqual((await readdir(path.join(root, 'out'))).sort(), ['report.html', 'report.json']);
 });

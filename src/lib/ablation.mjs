@@ -104,7 +104,7 @@ export function analyzeAblation({ arms, tasks, taskRefs = {}, provider }) {
   return { arms: summarized, effects };
 }
 
-export async function runAblation({ config, root, variantName, level = 2, sections, taskFilter, keepWorktrees = false, reportDir, onEvent = () => {} }) {
+export async function runAblation({ config, root, variantName, level = 2, sections, taskFilter, keepWorktrees = false, reportDir, onEvent = () => {}, signal }) {
   const plan = await planAblation({ config, root, variantName, level, sections, taskFilter });
   const run = await prepareRun({ config, root, taskFilter, reportDir });
   const instructionFile = config.instructionFile ?? 'AGENTS.md';
@@ -115,7 +115,7 @@ export async function runAblation({ config, root, variantName, level = 2, sectio
   const order = trialOrder(config);
   const jobs = scheduleTrials({ tasks: run.tasks, arms, attempts: plan.budget.attempts, seed: order.seed });
   onEvent({ type: 'ablation:start', runId: run.runId, jobs: jobs.length, budget: plan.budget, ...order });
-  const trialResults = await executeTrials({ config, root, run, jobs, keepWorktrees, onEvent });
+  const trialResults = await executeTrials({ config, root, run, jobs, keepWorktrees, onEvent, signal });
   const title = (section) => section && { index: section.index, title: redact(section.title), lines: section.lines, bytes: section.bytes };
   const { arms: analyzedArms, effects } = analyzeAblation({
     arms: arms.map((arm) => ({

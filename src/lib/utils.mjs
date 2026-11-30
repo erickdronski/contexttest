@@ -93,6 +93,30 @@ export function environmentSecrets(config = {}, source = process.env) {
   return [...new Set([...secretValues(source), ...explicit])];
 }
 
+// Signal a child and everything it started: children run in their own
+// process group, so a terminal's Ctrl-C never reaches them on its own.
+function signalProcessGroup(child, signal) {
+  try {
+    if (process.platform === 'win32') child.kill(signal);
+    else process.kill(-child.pid, signal);
+  } catch { /* The process may already have exited. */ }
+}
+
+// Trial processes (agents, setup and assertion commands) that are running
+// now. ContextTest's own Git calls are short and are left to finish, so an
+// interrupt never leaves the worktree registry half-written.
+const trialProcesses = new Set();
+
+// Stop every running trial process: SIGTERM now, SIGKILL after the grace
+// period for any process group still alive. Each runProcess call then
+// resolves, so the code awaiting it can clean up.
+export function stopTrialProcesses({ graceMs = 2_000, immediate = false } = {}) {
+  const running = [...trialProcesses];
+  for (const child of running) signalProcessGroup(child, immediate ? 'SIGKILL' : 'SIGTERM');
+  if (running.length && !immediate) setTimeout(() => { for (const child of running) if (trialProcesses.has(child)) signalProcessGroup(child, 'SIGKILL'); }, graceMs).unref();
+  return running.length;
+}
+
 export async function runProcess(command, args = [], options = {}) {
   const started = Date.now();
   const timeoutMs = options.timeoutMs ?? 15 * 60_000;
@@ -104,6 +128,7 @@ export async function runProcess(command, args = [], options = {}) {
       shell: false,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+    if (options.trial) trialProcesses.add(child);
     let stdout = '';
     let stderr = '';
     let settled = false;
@@ -115,22 +140,16 @@ export async function runProcess(command, args = [], options = {}) {
     const timer = setTimeout(() => {
       if (!settled) {
         timedOut = true;
-        const kill = (signal) => {
-          try {
-            if (process.platform === 'win32') child.kill(signal);
-            else process.kill(-child.pid, signal);
-          } catch { /* The process may have exited between the timeout and signal. */ }
-        };
-        kill('SIGTERM');
-        setTimeout(() => kill('SIGKILL'), 2_000).unref();
+        signalProcessGroup(child, 'SIGTERM');
+        setTimeout(() => signalProcessGroup(child, 'SIGKILL'), 2_000).unref();
       }
     }, timeoutMs);
     child.on('error', (error) => {
-      settled = true; clearTimeout(timer);
+      settled = true; clearTimeout(timer); trialProcesses.delete(child);
       resolve({ command, args, code: 127, signal: null, stdout, stderr: `${stderr}${error.message}`, durationMs: Date.now() - started, timedOut, spawnError: error.code ?? error.message });
     });
     child.on('close', (code, signal) => {
-      settled = true; clearTimeout(timer);
+      settled = true; clearTimeout(timer); trialProcesses.delete(child);
       resolve({ command, args, code: code ?? 1, signal, stdout, stderr, durationMs: Date.now() - started, timedOut });
     });
   });
