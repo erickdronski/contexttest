@@ -2,7 +2,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { changedFiles, diffStats } from './git.mjs';
 import { matchesAny } from './glob.mjs';
-import { environmentSecrets, exists, isPathInside, redact, runProcess, safeEnvironment } from './utils.mjs';
+import { environmentSecrets, exists, formatDuration, isPathInside, redact, runProcess, safeEnvironment } from './utils.mjs';
 
 function result(type, pass, message, details = {}) { return { type, pass, message, ...details }; }
 
@@ -20,7 +20,11 @@ export async function evaluateAssertions({ assertions = [], worktree, agentResul
   const diff = await diffStats(worktree, baseline);
   // Output assertions read what the agent wrote, before redaction.
   const agentStdout = agentResult.raw?.stdout ?? agentResult.stdout;
-  const results = [result('agentExitCode', agentResult.code === 0, agentResult.code === 0 ? 'Agent completed successfully.' : `Agent exited with code ${agentResult.code}.`, { actual: agentResult.code, expected: 0 })];
+  const passed = agentResult.code === 0 && !agentResult.timedOut && !agentResult.signal;
+  const exitMessage = agentResult.timedOut ? `Agent timed out and was stopped after ${formatDuration(agentResult.durationMs)}.`
+    : agentResult.signal ? `Agent was killed by ${agentResult.signal}.`
+      : passed ? 'Agent completed successfully.' : `Agent exited with code ${agentResult.code}.`;
+  const results = [result('agentExitCode', passed, exitMessage, { actual: agentResult.code, expected: 0, ...(agentResult.signal ? { signal: agentResult.signal } : {}) })];
   for (const assertion of assertions) {
     switch (assertion.type) {
       case 'command': {

@@ -349,3 +349,22 @@ test('output assertions read the agent output before redaction, and only real se
   }
   assert.equal((await readFile(report.artifacts.json, 'utf8')).includes(token), false);
 });
+
+test('a trial records the signal that killed its agent', { skip: process.platform === 'win32' }, async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'contexttest-signal-'));
+  await git(root, 'init');
+  await writeFile(path.join(root, 'seed.txt'), 'seed\n');
+  await git(root, 'add', '.');
+  await git(root, 'commit', '-m', 'fixture');
+  const config = {
+    version: 1, project: 'signal', agent: { provider: 'mock', timeoutMinutes: 1 }, trials: { attempts: 1 },
+    variants: [{ name: 'without', disabled: true }, { name: 'with', content: 'Rules\n' }],
+    tasks: [{ name: 'task', prompt: 'do it', mock: { command: [process.execPath, '-e', "process.kill(process.pid, 'SIGKILL')"] } }],
+  };
+  const report = await runExperiment({ config, root });
+  for (const variant of report.variants) {
+    assert.equal(variant.trials[0].signal, 'SIGKILL');
+    assert.equal(variant.trials[0].assertions[0].message, 'Agent was killed by SIGKILL.');
+  }
+  assert.deepEqual([report.comparison.winner, report.comparison.basis], ['tie', null]);
+});

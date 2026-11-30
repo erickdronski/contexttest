@@ -103,3 +103,13 @@ test('an assertion command that cannot start is a harness failure, not a failed 
     assertions: [{ type: 'command', command: ['contexttest-definitely-missing-check'] }],
   }), /Assertion command contexttest-definitely-missing-check could not start: ENOENT/);
 });
+
+test('the exit-status check says when the agent timed out or was killed by a signal', async () => {
+  const root = await fixture();
+  const check = async (agentResult) => (await evaluateAssertions({ worktree: root, agentResult: { stdout: '', stderr: '', ...agentResult }, environment: {} })).results[0];
+  const timedOut = await check({ code: 1, signal: 'SIGTERM', timedOut: true, durationMs: 1800 });
+  assert.deepEqual([timedOut.pass, timedOut.message], [false, 'Agent timed out and was stopped after 1.8s.']);
+  const killed = await check({ code: 1, signal: 'SIGKILL', timedOut: false });
+  assert.deepEqual([killed.pass, killed.message, killed.signal], [false, 'Agent was killed by SIGKILL.', 'SIGKILL']);
+  assert.equal((await check({ code: 3, signal: null, timedOut: false })).message, 'Agent exited with code 3.');
+});

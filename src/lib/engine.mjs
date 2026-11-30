@@ -291,7 +291,7 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
         id, task: job.task.name, variant: arm.name, attempt: job.attempt,
         passed: evaluation.passed, score: evaluation.score, durationMs,
         assertions: evaluation.results, files: evaluation.files, diff: evaluation.diff,
-        usage: agentResult.usage, exitCode: agentResult.code, timedOut: agentResult.timedOut,
+        usage: agentResult.usage, exitCode: agentResult.code, timedOut: agentResult.timedOut, ...(agentResult.signal ? { signal: agentResult.signal } : {}),
         stdout: agentResult.stdout.slice(-10_000), stderr: agentResult.stderr.slice(-10_000),
         ...(bridge ? { bridge } : {}),
         ...(headMoved ? { headMoved: true } : {}),
