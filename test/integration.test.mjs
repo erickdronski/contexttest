@@ -278,3 +278,52 @@ test('inherited GIT_DIR and GIT_INDEX_FILE never redirect trials to the user rep
     assert.deepEqual(variant.trials[0].files, ['value.txt']);
   }
 });
+
+// actions/checkout without `persist-credentials: false` stores the job token
+// in an included config file that applies to every worktree of the repository.
+async function repositoryWithCheckoutCredentials() {
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'contexttest-checkout-credentials-')));
+  const credentials = path.join(await mkdtemp(path.join(os.tmpdir(), 'contexttest-runner-temp-')), 'git-credentials.config');
+  const token = Buffer.from('x-access-token:ghs_FAKEFAKEFAKEFAKEFAKEFAKE0123').toString('base64');
+  await writeFile(credentials, `[http "https://github.com/"]\n\textraheader = AUTHORIZATION: basic ${token}\n`);
+  await git(root, 'init');
+  await git(root, 'config', '--local', `includeIf.gitdir:${root}/.git/worktrees/*.path`, credentials);
+  await writeFile(path.join(root, 'agent.mjs'), "import { execFileSync } from 'node:child_process';\nconsole.log(execFileSync('git', ['config', '--get-all', 'http.https://github.com/.extraheader']).toString());\n");
+  await git(root, 'add', '.');
+  await git(root, 'commit', '-m', 'fixture');
+  const config = {
+    version: 1, project: 'credentials', agent: { provider: 'mock', timeoutMinutes: 1 }, trials: { attempts: 1 }, environment: { inherit: true },
+    variants: [{ name: 'without', disabled: true }, { name: 'with', content: 'Rules\n' }],
+    tasks: [{ name: 'task', prompt: 'do it', mock: { command: [process.execPath, 'agent.mjs'] } }],
+  };
+  return { root, config, token };
+}
+
+test('checkout credentials never reach a report, and a local run warns about them', async () => {
+  const { root, config, token } = await repositoryWithCheckoutCredentials();
+  const saved = process.env.GITHUB_ACTIONS;
+  delete process.env.GITHUB_ACTIONS;
+  try {
+    const report = await runExperiment({ config, root });
+    const json = await readFile(report.artifacts.json, 'utf8');
+    assert.match(report.variants[1].trials[0].stdout, /AUTHORIZATION: basic \[REDACTED\]/, 'the agent could read the header, as the warning says');
+    assert.equal(json.includes(token), false, 'the token is not in report.json');
+    assert.equal((await readFile(report.artifacts.html, 'utf8')).includes(token), false, 'the token is not in report.html');
+    assert.match(report.warnings.find((warning) => warning.code === 'credentials').message, /a file included by includeif\.gitdir:.*worktrees.* sets an HTTP extraheader/);
+  } finally {
+    if (saved === undefined) delete process.env.GITHUB_ACTIONS; else process.env.GITHUB_ACTIONS = saved;
+  }
+});
+
+test('in GitHub Actions, persisted checkout credentials stop the run before any agent starts', async () => {
+  const { root, config } = await repositoryWithCheckoutCredentials();
+  const saved = process.env.GITHUB_ACTIONS;
+  process.env.GITHUB_ACTIONS = 'true';
+  try {
+    await assert.rejects(() => runExperiment({ config, root }), /holds an HTTP authorization header[\s\S]*persist-credentials: false/);
+  } finally {
+    if (saved === undefined) delete process.env.GITHUB_ACTIONS; else process.env.GITHUB_ACTIONS = saved;
+  }
+  const listed = await exec('git', ['worktree', 'list', '--porcelain'], { cwd: root });
+  assert.equal(listed.stdout.split('\n').filter((line) => line.startsWith('worktree ')).length, 1);
+});

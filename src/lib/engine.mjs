@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { evaluateAssertions } from './assertions.mjs';
 import { agentStartFailure, agentVersion, CLAUDE_BRIDGE_IMPORT, deliveryFor, deliveryWarning, describeInvocation, runAgent } from './adapters.mjs';
-import { applyDeliveryBridge, applyVariant, assertGitRepository, createWorktree, currentCommit, describeSharedStateChanges, headCommit, readVariantInstructions, removeWorktree, sharedStateSnapshot, snapshotTrialBaseline } from './git.mjs';
+import { applyDeliveryBridge, applyVariant, assertGitRepository, createWorktree, currentCommit, describeSharedStateChanges, headCommit, persistedGitCredentials, readVariantInstructions, removeWorktree, sharedStateSnapshot, snapshotTrialBaseline } from './git.mjs';
 import { validateConfig, variantAgents } from './config.mjs';
 import { renderHtmlReport } from './reporter.mjs';
 import { assessTreatmentDelivery, compareVariants, pairTrials, summarizeTrials } from './stats.mjs';
@@ -156,11 +156,19 @@ export async function prepareRun({ config, root, taskFilter, reportDir }) {
   const taskRefs = {};
   for (const task of tasks) taskRefs[task.name] = await currentCommit(repository, task.ref ?? config.baseRef ?? 'HEAD');
   const resolvedCommits = [...new Set(Object.values(taskRefs))];
+  // Every trial worktree inherits the repository's Git configuration, so a
+  // stored authorization header is readable by every agent. In GitHub Actions
+  // that is the job's token, and the run stops before any agent starts.
+  const credentials = await persistedGitCredentials(repository);
+  if (credentials.length && process.env.GITHUB_ACTIONS === 'true') {
+    throw new Error(`This repository's Git configuration holds an HTTP authorization header (${credentials.join('; ')}). Every trial worktree inherits it, so any agent could read the job's token. Set \`persist-credentials: false\` on the actions/checkout step; ContextTest needs no Git credentials.`);
+  }
+  const credentialWarnings = credentials.length ? [{ code: 'credentials', message: `The repository's Git configuration holds an HTTP authorization header (${credentials.join('; ')}). Every trial worktree inherits it, so agents could read it. Reports redact recognized authorization headers, but remove the header before running untrusted agents.` }] : [];
   // ContextTest's own directories change during a run; they are not agent
   // changes to the main checkout.
   const sharedStateExclusions = [stateRoot, artifactRoot].filter((target) => isPathInside(repository, target)).map((target) => path.relative(repository, target).split(path.sep).join('/')).filter(Boolean);
   return {
-    repository, runId, stateRoot, worktreeBase, worktreeRoot, artifactRoot, tasks, taskRefs, sharedStateExclusions,
+    repository, runId, stateRoot, worktreeBase, worktreeRoot, artifactRoot, tasks, taskRefs, sharedStateExclusions, credentialWarnings,
     commit: resolvedCommits.length === 1 ? resolvedCommits[0] : null,
     async createDirectories() {
       await ensureSafeStateDirectory(stateRoot, repository);
@@ -379,6 +387,7 @@ export async function runExperiment({ config, root, taskFilter, keepWorktrees = 
     treatment,
     comparison,
     warnings: [
+      ...run.credentialWarnings,
       ...deliveryMessages.map((message) => ({ code: 'delivery', message })),
       ...(treatment.differs.length === 2 ? [{ code: 'confounded', message: treatment.summary }] : []),
       ...deliveryWarnings(comparison),

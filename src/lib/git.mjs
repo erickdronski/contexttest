@@ -232,6 +232,30 @@ export function describeSharedStateChanges(before, after) {
   return changes;
 }
 
+// HTTP authorization headers that Git would send from this repository or
+// from its trial worktrees. actions/checkout stores the job token this way
+// unless `persist-credentials: false` is set: directly as
+// http.<url>.extraheader, or through includeIf entries whose included file
+// sets it, one of them for every worktree of the repository. Returns where
+// each header comes from, never the header itself.
+export async function persistedGitCredentials(repository) {
+  const found = [];
+  const headers = await git(['config', '--show-origin', '--get-regexp', '^http\\..*extraheader$'], repository, { allowFailure: true });
+  for (const line of headers.stdout.split('\n').filter(Boolean)) {
+    const [origin, rest = ''] = line.split('\t');
+    found.push(`${rest.split(' ')[0]} (${origin})`);
+  }
+  const includes = await git(['config', '--local', '--get-regexp', '^includeif\\.'], repository, { allowFailure: true });
+  for (const line of includes.stdout.split('\n').filter(Boolean)) {
+    const space = line.indexOf(' ');
+    const key = line.slice(0, space);
+    const file = path.resolve(repository, '.git', line.slice(space + 1));
+    const text = await readFile(file, 'utf8').catch(() => '');
+    if (/^\s*extraheader\s*=/im.test(text) && !found.some((entry) => entry.includes(file))) found.push(`a file included by ${key} sets an HTTP extraheader`);
+  }
+  return found;
+}
+
 export async function currentCommit(root, ref = 'HEAD') {
   const result = await git(['rev-parse', '--verify', `${ref}^{commit}`], root);
   return result.stdout.trim();

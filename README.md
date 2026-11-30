@@ -391,6 +391,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false # trial worktrees inherit Git config; keep the job token out of agents' reach
       - uses: actions/setup-node@v7
         with:
           node-version: 20

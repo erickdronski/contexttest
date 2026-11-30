@@ -87,3 +87,10 @@ test('an inherited environment never carries variables that point Git at another
   assert.equal(withoutRepositoryGitVariables(source).GIT_DIR, undefined);
   assert.equal(safeEnvironment({ inherit: true, set: { GIT_DIR: '/explicit/.git' } }, source).GIT_DIR, '/explicit/.git', 'an explicit setting is still honored');
 });
+
+test('authorization header values are redacted and the header name is kept', () => {
+  const header = 'extraheader=AUTHORIZATION: basic eC1hY2Nlc3MtdG9rZW46Z2hzX0ZBS0U=';
+  assert.equal(redact(header), 'extraheader=AUTHORIZATION: basic [REDACTED]');
+  assert.equal(redact('Authorization: Bearer abcdefgh12345678'), 'Authorization: Bearer [REDACTED]');
+  assert.equal(redact('authorization: token short'), 'authorization: token short', 'too short to be a credential');
+});

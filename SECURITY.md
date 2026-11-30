@@ -35,6 +35,8 @@ Safe defaults reduce accidental exposure; they do not convert an agent into trus
 
 Avoid passing production credentials to experiments. Prefer short-lived, least-privilege credentials scoped to a disposable environment.
 
+In GitHub Actions, check out the repository with `persist-credentials: false`. Otherwise actions/checkout stores the job token as an HTTP authorization header in the repository's Git configuration, including one entry for every worktree, and every trial agent could read it. ContextTest refuses to run in GitHub Actions while such a header is configured, warns about it elsewhere, and redacts `Authorization:` header values from reports.
+
 ContextTest redacts recognized token formats and values stored in secret-named environment variables from agent and assertion diagnostics. Redaction is defense in depth: inspect generated reports before sharing them, and never use a report as a secret-storage boundary.
 
 Generated state directories and configured file paths are checked for containment and unsafe symlink traversal before ContextTest reads, writes, or removes them. The same checks guard the `CLAUDE.md` bridge written into Claude Code trial worktrees: a `CLAUDE.md` that links anywhere other than the instruction file is refused rather than written through. `contexttest aggregate` writes under `.contexttest/aggregates` by default and refuses to write into a directory that holds one of its source reports.

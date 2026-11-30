@@ -5,7 +5,7 @@ import { configWarnings, createStarterConfig, loadConfig, variantAgents } from '
 import { runExperiment } from './lib/engine.mjs';
 import { withInterrupts } from './lib/interrupt.mjs';
 import { agentEnvironment, deliveryFor, deliveryWarning, ISOLATION_ENV, ISOLATION_FLAGS } from './lib/adapters.mjs';
-import { assertGitRepository, currentCommit, pathExistsAtRef } from './lib/git.mjs';
+import { assertGitRepository, currentCommit, pathExistsAtRef, persistedGitCredentials } from './lib/git.mjs';
 import { planAblation, runAblation } from './lib/ablation.mjs';
 import { aggregateReports, loadReports, writeAggregate } from './lib/aggregate.mjs';
 import { renderAblationPlan, renderAblationTerminal, renderAggregateTerminal, renderReport, renderTerminalReport, reportKind } from './lib/reporter.mjs';
@@ -163,6 +163,8 @@ async function doctor(flags) {
     if (repository) {
       const status = await runProcess('git', ['status', '--porcelain'], { cwd: repository, env: withoutRepositoryGitVariables(), timeoutMs: 10_000 });
       checks.push({ name: 'committed base', pass: true, warn: Boolean(status.stdout.trim()), detail: status.stdout.trim() ? 'working-tree changes are excluded from experiments' : 'working tree is clean' });
+      const credentials = await persistedGitCredentials(repository);
+      if (credentials.length) checks.push({ name: 'git credentials', pass: process.env.GITHUB_ACTIONS !== 'true', warn: true, detail: `every trial agent could read an HTTP authorization header: ${credentials.join('; ')}${process.env.GITHUB_ACTIONS === 'true' ? '; set persist-credentials: false on actions/checkout' : ''}` });
       for (const task of loaded.config.tasks) {
         try {
           const commit = await currentCommit(repository, task.ref ?? loaded.config.baseRef ?? 'HEAD');

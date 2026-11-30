@@ -5,10 +5,15 @@ import path from 'node:path';
 
 export const VERSION = '0.3.2';
 export const SECRET_NAME = /(api[_-]?key|token|secret|password|passwd|credential|private[_-]?key|auth)/i;
+// A pattern with a capture group keeps the group (a header name, say) and
+// replaces only what follows it.
 export const SECRET_VALUE_PATTERNS = [
   /\bsk-[A-Za-z0-9_-]{16,}\b/g,
   /\bgh[opusr]_[A-Za-z0-9_]{20,}\b/g,
   /\bAKIA[A-Z0-9]{16}\b/g,
+  // HTTP authorization headers, including the one actions/checkout stores
+  // as http.<url>.extraheader: "AUTHORIZATION: basic <base64>".
+  /\b(authorization:\s*(?:basic|bearer|token)\s+)[A-Za-z0-9+\/=._~-]{8,}/gi,
   /\b(?:Bearer\s+)[A-Za-z0-9._~+\/-]{16,}/gi,
 ];
 
@@ -60,7 +65,7 @@ export function redact(value, additional = []) {
   for (const secret of additional.filter(Boolean).sort((a, b) => b.length - a.length)) {
     if (secret.length >= 6) output = output.split(secret).join('[REDACTED]');
   }
-  for (const pattern of SECRET_VALUE_PATTERNS) output = output.replace(pattern, '[REDACTED]');
+  for (const pattern of SECRET_VALUE_PATTERNS) output = output.replace(pattern, (match, kept) => `${typeof kept === 'string' ? kept : ''}[REDACTED]`);
   return output;
 }
 

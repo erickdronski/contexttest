@@ -163,6 +163,7 @@ export async function runAblation({ config, root, variantName, level = 2, sectio
     arms: analyzedArms,
     effects,
     warnings: [
+      ...run.credentialWarnings,
       ...[deliveryWarning(plan.agent.provider, delivery)].filter(Boolean).map((message) => ({ code: 'delivery', message })),
       ...effects.filter((effect) => effect.comparison.treatmentDelivery === 'doubtful').map((effect) => ({ code: 'treatment-delivery', message: `Treatment delivery is doubtful for §${effect.section.index} ${effect.section.title}. ${effect.comparison.deliveryCheck.reason}` })),
       ...sharedStateWarnings(trialResults, config.trials?.concurrency ?? 1),
