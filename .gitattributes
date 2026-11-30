@@ -1,0 +1,7 @@
+# Check out every text file with LF line endings on every platform. The
+# committed example reports, instruction files, and quoted output are
+# compared byte for byte with what ContextTest renders, and instruction
+# digests are recorded in reports, so a CRLF checkout (Git for Windows with
+# core.autocrlf=true) would fail those tests and change those digests.
+* text=auto eol=lf
+*.png binary
