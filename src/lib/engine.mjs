@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { evaluateAssertions } from './assertions.mjs';
 import { agentStartFailure, agentVersion, CLAUDE_BRIDGE_IMPORT, deliveryFor, deliveryWarning, describeInvocation, runAgent } from './adapters.mjs';
-import { applyDeliveryBridge, applyVariant, assertGitRepository, createWorktree, currentCommit, readVariantInstructions, removeWorktree, snapshotTrialBaseline } from './git.mjs';
+import { applyDeliveryBridge, applyVariant, assertGitRepository, createWorktree, currentCommit, headCommit, readVariantInstructions, removeWorktree, snapshotTrialBaseline } from './git.mjs';
 import { validateConfig, variantAgents } from './config.mjs';
 import { renderHtmlReport } from './reporter.mjs';
 import { assessTreatmentDelivery, compareVariants, pairTrials, summarizeTrials } from './stats.mjs';
@@ -207,12 +207,15 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
       await applyVariant({ root, worktree, instructionFile, variant: bridgedVariant(arm) });
       const bridge = arm.delivery.method === 'bridged' ? await applyDeliveryBridge({ worktree, bridge: arm.delivery.bridge, importLine: CLAUDE_BRIDGE_IMPORT, target: instructionFile }) : null;
       await runSetupCommands(config, worktree);
-      await snapshotTrialBaseline(worktree);
+      const baseline = await snapshotTrialBaseline(worktree);
       const started = Date.now();
       const agentResult = await runAgent({ agent: arm.agent, prompt: job.task.prompt, cwd: worktree, environment: config.environment, mock: job.task.mock });
       const startFailure = agentStartFailure(arm.agent, agentResult);
       if (startFailure) throw new Error(startFailure);
-      const evaluation = await evaluateAssertions({ assertions: job.task.assertions, worktree, agentResult, environment: config.environment });
+      const evaluation = await evaluateAssertions({ assertions: job.task.assertions, worktree, agentResult, environment: config.environment, baseline });
+      // An agent that commits, resets, or checks out moves HEAD. Its changes
+      // are still measured against the baseline; the record says it happened.
+      const headMoved = await headCommit(worktree) !== baseline;
       const trial = {
         id, task: job.task.name, variant: arm.name, attempt: job.attempt,
         passed: evaluation.passed, score: evaluation.score, durationMs: Date.now() - started,
@@ -220,6 +223,7 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
         usage: agentResult.usage, exitCode: agentResult.code, timedOut: agentResult.timedOut,
         stdout: agentResult.stdout.slice(-10_000), stderr: agentResult.stderr.slice(-10_000),
         ...(bridge ? { bridge } : {}),
+        ...(headMoved ? { headMoved: true } : {}),
       };
       onEvent({ type: 'trial:complete', trial, index: jobIndex + 1, total: jobs.length });
       return trial;

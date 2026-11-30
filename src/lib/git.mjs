@@ -112,44 +112,57 @@ export async function pathExistsAtRef(repository, ref, file) {
   return result.code === 0;
 }
 
+// Commit everything ContextTest wrote before the agent starts (instruction
+// file, bridge, setup output) and return that commit. Every change
+// measurement is taken against it, so work an agent commits, stages, or
+// leaves in the working tree is counted the same way.
 export async function snapshotTrialBaseline(worktree) {
   await git(['add', '--all'], worktree);
   const staged = await git(['diff', '--cached', '--quiet'], worktree, { allowFailure: true });
-  if (staged.code === 0) return;
-  const env = {
-    ...process.env,
-    GIT_AUTHOR_NAME: 'ContextTest', GIT_AUTHOR_EMAIL: 'contexttest@localhost',
-    GIT_COMMITTER_NAME: 'ContextTest', GIT_COMMITTER_EMAIL: 'contexttest@localhost',
-  };
-  await git(['-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', 'contexttest: establish trial baseline'], worktree, { env });
-}
-
-export async function changedFiles(worktree) {
-  const result = await git(['status', '--porcelain=v1', '-z', '--untracked-files=all'], worktree);
-  const entries = result.stdout.split('\0');
-  const files = [];
-  for (let index = 0; index < entries.length; index += 1) {
-    const entry = entries[index];
-    if (!entry) continue;
-    const status = entry.slice(0, 2);
-    const file = entry.slice(3);
-    if (file) files.push(file);
-    if (/[RC]/.test(status)) index += 1;
+  if (staged.code !== 0) {
+    const env = {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'ContextTest', GIT_AUTHOR_EMAIL: 'contexttest@localhost',
+      GIT_COMMITTER_NAME: 'ContextTest', GIT_COMMITTER_EMAIL: 'contexttest@localhost',
+    };
+    await git(['-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', 'contexttest: establish trial baseline'], worktree, { env });
   }
-  return [...new Set(files)].sort();
+  return headCommit(worktree);
 }
 
-export async function diffStats(worktree) {
-  const tracked = await git(['diff', '--numstat', 'HEAD'], worktree);
-  const untracked = await git(['ls-files', '--others', '--exclude-standard'], worktree);
+export async function headCommit(worktree) {
+  return (await git(['rev-parse', '--verify', 'HEAD^{commit}'], worktree)).stdout.trim();
+}
+
+// Git quotes unusual path names in line-oriented output; NUL-separated output
+// keeps every name exactly as it is on disk.
+const nulSeparated = (stdout) => stdout.split('\0').filter(Boolean);
+
+// Renames count as the old path removed and the new path added, so a staged
+// or committed rename measures the same as an unstaged one and a path rule
+// sees both names.
+const DIFF_FLAGS = ['--no-renames', '--no-ext-diff', '--no-textconv'];
+
+async function untrackedFiles(worktree) {
+  return nulSeparated((await git(['ls-files', '-z', '--others', '--exclude-standard'], worktree)).stdout);
+}
+
+export async function changedFiles(worktree, baseline = 'HEAD') {
+  const tracked = await git(['diff', '--name-only', '-z', ...DIFF_FLAGS, baseline, '--'], worktree);
+  return [...new Set([...nulSeparated(tracked.stdout), ...await untrackedFiles(worktree)])].sort();
+}
+
+export async function diffStats(worktree, baseline = 'HEAD') {
+  const tracked = await git(['diff', '--numstat', '-z', ...DIFF_FLAGS, baseline, '--'], worktree);
   let additions = 0;
   let deletions = 0;
-  for (const line of tracked.stdout.trim().split('\n').filter(Boolean)) {
-    const [add, del] = line.split('\t');
+  // Each record is "added<TAB>deleted<TAB>path"; binary files report "-".
+  for (const record of nulSeparated(tracked.stdout)) {
+    const [add, del] = record.split('\t');
     additions += Number(add) || 0;
     deletions += Number(del) || 0;
   }
-  for (const file of untracked.stdout.trim().split('\n').filter(Boolean)) {
+  for (const file of await untrackedFiles(worktree)) {
     try {
       const target = path.join(worktree, file);
       if ((await lstat(target)).isSymbolicLink()) continue;

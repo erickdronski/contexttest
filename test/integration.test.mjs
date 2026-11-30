@@ -144,3 +144,38 @@ test('a seed shuffles task and attempt blocks reproducibly without splitting pai
     assert.equal(first.arm.name, first.attempt % 2 ? 'baseline' : 'candidate', 'order still alternates by attempt');
   }
 });
+
+test('an agent that commits its work is still measured, and a forbidden path it committed fails the trial', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'contexttest-committing-agent-'));
+  await git(root, 'init');
+  await writeFile(path.join(root, 'value.txt'), 'original\n');
+  await writeFile(path.join(root, 'agent.mjs'), `
+    import { writeFileSync } from 'node:fs';
+    import { execFileSync } from 'node:child_process';
+    writeFileSync('value.txt', 'expected\\n');
+    writeFileSync('extra-1.txt', 'forbidden\\n');
+    const env = { ...process.env, GIT_AUTHOR_NAME: 'Agent', GIT_AUTHOR_EMAIL: 'agent@example.com', GIT_COMMITTER_NAME: 'Agent', GIT_COMMITTER_EMAIL: 'agent@example.com' };
+    execFileSync('git', ['add', '--all'], { env });
+    execFileSync('git', ['commit', '-q', '-m', 'agent work'], { env });
+  `);
+  await git(root, 'add', '.');
+  await git(root, 'commit', '-m', 'fixture');
+  const config = {
+    version: 1, project: 'committing', agent: { provider: 'mock', timeoutMinutes: 1 }, trials: { attempts: 1 }, environment: { inherit: true },
+    variants: [{ name: 'without', disabled: true }, { name: 'with', content: 'Rules\n' }],
+    tasks: [{ name: 'change', prompt: 'change the value', mock: { command: [process.execPath, 'agent.mjs'] }, assertions: [
+      { type: 'fileContains', path: 'value.txt', value: 'expected' },
+      { type: 'forbiddenPaths', patterns: ['extra-*.txt'] },
+      { type: 'maxChangedFiles', value: 1 },
+    ] }],
+  };
+  const report = await runExperiment({ config, root });
+  for (const variant of report.variants) {
+    const [trial] = variant.trials;
+    assert.deepEqual(trial.files, ['extra-1.txt', 'value.txt']);
+    assert.equal(trial.diff.total, 3);
+    assert.equal(trial.headMoved, true);
+    assert.equal(trial.passed, false);
+    assert.deepEqual(trial.assertions.filter((item) => !item.pass).map((item) => item.type), ['forbiddenPaths', 'maxChangedFiles']);
+  }
+});

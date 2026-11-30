@@ -8,8 +8,14 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 - Exit code 2, and the Action's `winner` output of `baseline`, now come only from a task-success or assertion-adherence difference. A gate that relied on a duration-based `baseline` verdict now sees a tie and exit 0. To gate on timing, read `variants[].summary.medianDurationMs` from `report.json` and apply your own threshold.
 
+### Changed
+
+- A rename counts as the old path removed and the new path added, in changed files and in diff lines, whether the agent left it unstaged, staged it, or committed it. A staged rename used to count once, and its old path was invisible to `forbiddenPaths` and `allowedPaths`.
+
 ### Fixed
 
+- An agent that committed its work showed 0 changed files and 0 diff lines and passed every scope assertion, including `forbiddenPaths`, because changes were measured against the moving `HEAD`. Changes are now measured from the trial's baseline commit to the final working tree, and the trial records `headMoved: true` (shown in the HTML trial card) when the agent committed, reset, or checked out.
+- Diff lines were undercounted for untracked files whose names contain non-ASCII characters or spaces Git quotes. File lists are now read NUL-separated, so every name is used exactly as it is on disk.
 - Duration no longer decides a verdict. Arms with equal task success and adherence were ranked by median duration (a 15% difference was enough), so identical arms, or two agents that both crashed or were killed, could name a winner and exit 2 from timing noise. Such arms are now tied, and duration stays in the report as a measurement. When no trial passed in either arm, the verdict says so.
 
 ## [0.3.2] — 2026-11-24

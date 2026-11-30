@@ -13,9 +13,11 @@ async function resolvesInside(root, target) {
   } catch { return false; }
 }
 
-export async function evaluateAssertions({ assertions = [], worktree, agentResult, environment }) {
-  const files = await changedFiles(worktree);
-  const diff = await diffStats(worktree);
+// `baseline` is the commit the agent started from; measuring against it
+// rather than the current HEAD keeps committed work in the counts.
+export async function evaluateAssertions({ assertions = [], worktree, agentResult, environment, baseline = 'HEAD' }) {
+  const files = await changedFiles(worktree, baseline);
+  const diff = await diffStats(worktree, baseline);
   const results = [result('agentExitCode', agentResult.code === 0, agentResult.code === 0 ? 'Agent completed successfully.' : `Agent exited with code ${agentResult.code}.`, { actual: agentResult.code, expected: 0 })];
   for (const assertion of assertions) {
     switch (assertion.type) {

@@ -5,11 +5,11 @@ import { mkdtemp, readFile, rename, symlink, unlink, writeFile } from 'node:fs/p
 import { promisify } from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
-import { applyDeliveryBridge, applyVariant, changedFiles, createWorktree, diffStats, removeWorktree } from '../src/lib/git.mjs';
+import { applyDeliveryBridge, applyVariant, changedFiles, createWorktree, diffStats, removeWorktree, snapshotTrialBaseline } from '../src/lib/git.mjs';
 
 const exec = promisify(execFile);
 
-test('changedFiles reports a rename once and diffStats counts text lines accurately', async () => {
+test('changedFiles reports both paths of a rename and diffStats counts text lines accurately', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'contexttest-git-'));
   const env = { ...process.env, GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com' };
   await exec('git', ['init'], { cwd: root, env });
@@ -19,11 +19,41 @@ test('changedFiles reports a rename once and diffStats counts text lines accurat
   await rename(path.join(root, 'before.txt'), path.join(root, 'after.txt'));
   await exec('git', ['add', '--all'], { cwd: root, env });
   await writeFile(path.join(root, 'new.txt'), 'one\ntwo\n');
-  assert.deepEqual(await changedFiles(root), ['after.txt', 'new.txt']);
+  assert.deepEqual(await changedFiles(root), ['after.txt', 'before.txt', 'new.txt']);
   const diff = await diffStats(root);
-  assert.equal(diff.additions, 2);
-  assert.equal(diff.deletions, 0);
-  assert.equal(diff.total, 2);
+  assert.equal(diff.additions, 4);
+  assert.equal(diff.deletions, 2);
+  assert.equal(diff.total, 6);
+});
+
+test('work the agent commits is measured against the trial baseline', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'contexttest-committed-'));
+  const env = { ...process.env, GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com' };
+  await exec('git', ['init'], { cwd: root, env });
+  await writeFile(path.join(root, 'value.txt'), 'original\n');
+  await exec('git', ['add', '.'], { cwd: root, env });
+  await exec('git', ['commit', '-m', 'fixture'], { cwd: root, env });
+  const baseline = await snapshotTrialBaseline(root);
+  await writeFile(path.join(root, 'value.txt'), 'changed\n');
+  await writeFile(path.join(root, 'extra.txt'), 'one\ntwo\n');
+  await exec('git', ['add', '--all'], { cwd: root, env });
+  await exec('git', ['commit', '-m', 'agent work'], { cwd: root, env });
+  await writeFile(path.join(root, 'later.txt'), 'three\n');
+  assert.deepEqual(await changedFiles(root, baseline), ['extra.txt', 'later.txt', 'value.txt']);
+  assert.deepEqual(await diffStats(root, baseline), { additions: 4, deletions: 1, total: 5 });
+});
+
+test('untracked files with non-ASCII names count their lines', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'contexttest-unicode-'));
+  const env = { ...process.env, GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com' };
+  await exec('git', ['init'], { cwd: root, env });
+  await writeFile(path.join(root, 'seed.txt'), 'seed\n');
+  await exec('git', ['add', '.'], { cwd: root, env });
+  await exec('git', ['commit', '-m', 'fixture'], { cwd: root, env });
+  await writeFile(path.join(root, 'ünïcode file.txt'), '1\n2\n3\n4\n5\n');
+  await writeFile(path.join(root, 'plain.txt'), '1\n2\n3\n4\n5\n');
+  assert.deepEqual(await changedFiles(root), ['plain.txt', 'ünïcode file.txt']);
+  assert.equal((await diffStats(root)).additions, 10);
 });
 
 test('binary untracked files do not invent text line counts', async () => {

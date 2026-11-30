@@ -9,7 +9,7 @@ ContextTest evaluates other systems, so its own evidence path must be inspectabl
 | provider contracts | [`test/adapters.test.mjs`](../test/adapters.test.mjs) | Codex/Claude/custom command construction, no bypass flags, isolation flags and the auto-memory variable under inherited and minimal environments, portable invocation records, version capture, usage parsing, output redaction |
 | assertion engine | [`test/assertions.test.mjs`](../test/assertions.test.mjs) | every assertion family, unknown-type failure, safe diagnostics, symlink resistance |
 | configuration | [`test/config.test.mjs`](../test/config.test.mjs) | starter validity, bounds, duplicates, unsafe paths, provider-specific validation, per-variant agent merge and replacement, unknown variant keys, schema-to-validator key alignment |
-| Git/worktrees | [`test/git.test.mjs`](../test/git.test.mjs) | rename and binary metrics, symlink defenses, serialized registry mutations under parallel trials |
+| Git/worktrees | [`test/git.test.mjs`](../test/git.test.mjs) | rename and binary metrics, committed work measured against the trial baseline, non-ASCII file names, symlink defenses, serialized registry mutations under parallel trials |
 | path globs | [`test/glob.test.mjs`](../test/glob.test.mjs) | `*`, `**`, and `?` path semantics |
 | end-to-end engine | [`test/integration.test.mjs`](../test/integration.test.mjs) | real temporary repository, paired worktrees, setup baseline, assertions, artifacts, cleanup, cross-agent comparisons and their treatment wording, seeded schedules that never split a pair |
 | section splitting | [`test/sections.test.mjs`](../test/sections.test.mjs) | heading levels, preambles, nested and fenced headings, CRLF, byte-exact removal, selection by title or number, ambiguity |
