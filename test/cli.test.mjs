@@ -372,3 +372,22 @@ test('report refuses a damaged report with the broken field named, and flags an 
   const clean = await contexttest(directory, 'report', fileURLToPath(new URL('../examples/calculator/output/report.json', import.meta.url)), '--output', 'clean.html');
   assert.equal(clean.stderr, '', 'an untouched report renders without warnings');
 });
+
+test('aggregate writes default state at the repository root and never replaces an unrelated report.json', async () => {
+  const root = await repository();
+  const first = JSON.parse((await contexttest(root, 'run', '--attempts', '1', '--json')).stdout).artifacts.json;
+  const second = JSON.parse((await contexttest(root, 'run', '--attempts', '1', '--json')).stdout).artifacts.json;
+  const { mkdir, readdir } = await import('node:fs/promises');
+  await mkdir(path.join(root, 'nested'));
+  const nested = await contexttest(path.join(root, 'nested'), 'aggregate', first, second, '--json');
+  assert.equal(nested.code, 0, nested.stderr);
+  assert.ok(JSON.parse(nested.stdout).artifacts.json.startsWith(path.join(await realpathOf(root), '.contexttest', 'aggregates')), nested.stdout);
+  await assert.rejects(() => readdir(path.join(root, 'nested', '.contexttest')));
+  await writeFile(path.join(root, 'nested', 'report.json'), '{"mine": true}\n');
+  const refused = await contexttest(path.join(root, 'nested'), 'aggregate', first, second, '--out', '.');
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /Refusing to replace .*report\.json: it is not a ContextTest report/);
+  assert.equal(await readFile(path.join(root, 'nested', 'report.json'), 'utf8'), '{"mine": true}\n');
+});
+
+async function realpathOf(target) { const { realpath } = await import('node:fs/promises'); return realpath(target); }

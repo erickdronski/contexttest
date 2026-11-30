@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import { lstat, realpath, writeFile } from 'node:fs/promises';
+import { lstat, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { agentStartFailure } from './adapters.mjs';
 import { analyzeExperiment, deliveryWarnings, ensureSafeStateDirectory } from './engine.mjs';
+import { assertGitRepository } from './git.mjs';
 import { trialProblems } from './report-check.mjs';
 import { agentLabel, renderAggregateHtml, reportKind } from './reporter.mjs';
 import { ensureDir, readJson, slug, timestampId, VERSION, writeJson } from './utils.mjs';
@@ -195,6 +196,13 @@ export async function loadReports(files, cwd = process.cwd()) {
   }));
 }
 
+async function isContextTestArtifact(file) {
+  const text = await readFile(file, 'utf8').catch(() => null);
+  if (text === null) return false;
+  if (file.endsWith('.html')) return text.includes(' · ContextTest</title>');
+  try { const value = JSON.parse(text); return Boolean(value) && Number.isInteger(value.schemaVersion); } catch { return false; }
+}
+
 const realOrResolved = async (target) => { try { return await realpath(target); } catch { return path.resolve(target); } };
 
 // Default output lives under .contexttest/aggregates with the same symlink and
@@ -204,10 +212,13 @@ export async function writeAggregate({ report, inputs, out, cwd = process.cwd() 
   let directory;
   if (out) directory = path.resolve(cwd, out);
   else {
-    const stateRoot = path.join(cwd, '.contexttest');
+    // The repository root, like run reports, so running from a
+    // subdirectory does not scatter state directories.
+    const root = await assertGitRepository(cwd).catch(() => cwd);
+    const stateRoot = path.join(root, '.contexttest');
     const base = path.join(stateRoot, 'aggregates');
-    await ensureSafeStateDirectory(stateRoot, cwd);
-    await ensureSafeStateDirectory(base, cwd);
+    await ensureSafeStateDirectory(stateRoot, root);
+    await ensureSafeStateDirectory(base, root);
     directory = path.join(base, report.aggregateId);
   }
   const target = await realOrResolved(directory);
@@ -219,6 +230,9 @@ export async function writeAggregate({ report, inputs, out, cwd = process.cwd() 
   for (const artifact of Object.values(report.artifacts)) {
     const entry = await lstat(artifact).catch((error) => { if (error.code !== 'ENOENT') throw error; return null; });
     if (entry?.isSymbolicLink()) throw new Error(`Refusing symlinked aggregate artifact: ${artifact}`);
+    // Replacing an earlier ContextTest output is expected; replacing an
+    // unrelated file that happens to share the name is not.
+    if (entry && !await isContextTestArtifact(artifact)) throw new Error(`Refusing to replace ${artifact}: it is not a ContextTest report. Choose another --out directory.`);
   }
   await writeJson(report.artifacts.json, report);
   await writeFile(report.artifacts.html, renderAggregateHtml(report), 'utf8');
