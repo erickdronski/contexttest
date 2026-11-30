@@ -9,7 +9,7 @@ import { assertGitRepository, currentCommit, pathExistsAtRef } from './lib/git.m
 import { planAblation, runAblation } from './lib/ablation.mjs';
 import { aggregateReports, loadReports, writeAggregate } from './lib/aggregate.mjs';
 import { renderAblationPlan, renderAblationTerminal, renderAggregateTerminal, renderReport, renderTerminalReport, reportKind } from './lib/reporter.mjs';
-import { exists, findExecutable, isPathInside, parseArgs, runProcess, stableStringify, VERSION, writeJson } from './lib/utils.mjs';
+import { exists, findExecutable, isPathInside, parseArgs, runProcess, stableStringify, VERSION, withoutRepositoryGitVariables, writeJson } from './lib/utils.mjs';
 
 const HELP = `
 ContextTest — A/B testing for coding-agent instructions
@@ -161,7 +161,7 @@ async function doctor(flags) {
     try { repository = await assertGitRepository(loaded.root); checks.push({ name: 'repository', pass: true, detail: repository }); }
     catch (error) { checks.push({ name: 'repository', pass: false, detail: error.message }); }
     if (repository) {
-      const status = await runProcess('git', ['status', '--porcelain'], { cwd: repository, env: process.env, timeoutMs: 10_000 });
+      const status = await runProcess('git', ['status', '--porcelain'], { cwd: repository, env: withoutRepositoryGitVariables(), timeoutMs: 10_000 });
       checks.push({ name: 'committed base', pass: true, warn: Boolean(status.stdout.trim()), detail: status.stdout.trim() ? 'working-tree changes are excluded from experiments' : 'working tree is clean' });
       for (const task of loaded.config.tasks) {
         try {

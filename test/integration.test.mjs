@@ -245,3 +245,36 @@ test('an agent that changes shared repository state is reported, in its trial an
   assert.equal(warning.message.includes('/tmp/agent-hooks'), false, 'config values never enter the report');
   assert.match(await readFile(report.artifacts.html, 'utf8'), /Changed outside the worktree/);
 });
+
+// Git exports GIT_DIR and GIT_INDEX_FILE to hooks. A run started there must
+// still work on its own worktrees and leave the user's branch and index alone.
+test('inherited GIT_DIR and GIT_INDEX_FILE never redirect trials to the user repository', async () => {
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'contexttest-git-dir-')));
+  await git(root, 'init');
+  await writeFile(path.join(root, 'value.txt'), 'original\n');
+  await writeFile(path.join(root, 'agent.mjs'), "import { writeFileSync } from 'node:fs';\nwriteFileSync('value.txt', 'changed\\n');\nconsole.log(`GIT_DIR=${process.env.GIT_DIR ?? 'unset'}`);\n");
+  await git(root, 'add', '.');
+  await git(root, 'commit', '-m', 'fixture');
+  const head = (await exec('git', ['rev-parse', 'HEAD'], { cwd: root })).stdout.trim();
+  const config = {
+    version: 1, project: 'git-dir', agent: { provider: 'mock', timeoutMinutes: 1 }, trials: { attempts: 1 }, environment: { inherit: true },
+    variants: [{ name: 'without', disabled: true }, { name: 'with', content: 'Rules\n' }],
+    tasks: [{ name: 'task', prompt: 'do it', mock: { command: [process.execPath, 'agent.mjs'] }, assertions: [{ type: 'stdoutContains', value: 'GIT_DIR=unset' }, { type: 'maxChangedFiles', value: 1 }] }],
+  };
+  const saved = { GIT_DIR: process.env.GIT_DIR, GIT_INDEX_FILE: process.env.GIT_INDEX_FILE };
+  let report;
+  try {
+    process.env.GIT_DIR = path.join(root, '.git');
+    process.env.GIT_INDEX_FILE = path.join(root, '.git', 'index');
+    report = await runExperiment({ config, root });
+  } finally {
+    for (const [name, value] of Object.entries(saved)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  }
+  assert.equal((await exec('git', ['rev-parse', 'HEAD'], { cwd: root })).stdout.trim(), head, 'the user branch did not move');
+  await exec('git', ['diff', '--cached', '--quiet'], { cwd: root });
+  assert.equal((await exec('git', ['status', '--porcelain', '--', 'value.txt', 'AGENTS.md'], { cwd: root })).stdout, '', 'the user checkout and index are untouched');
+  for (const variant of report.variants) {
+    assert.equal(variant.trials[0].passed, true, JSON.stringify(variant.trials[0].assertions));
+    assert.deepEqual(variant.trials[0].files, ['value.txt']);
+  }
+});

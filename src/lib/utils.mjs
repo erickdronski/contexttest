@@ -64,6 +64,26 @@ export function redact(value, additional = []) {
   return output;
 }
 
+// Variables that point Git at a particular repository, index, or object
+// store. Git sets them for hooks, so a run started from a hook (or a shell
+// that exported them) would otherwise make every `git` call, and every agent
+// that inherits the environment, operate on the user's repository instead of
+// the trial worktree: in one reproduction the trial baseline was committed to
+// the user's branch. Configuration-injection variables (GIT_CONFIG_COUNT,
+// GIT_CONFIG_PARAMETERS) are kept, since CI uses them for settings such as
+// safe.directory.
+export const REPOSITORY_GIT_VARIABLES = [
+  'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_PREFIX', 'GIT_IMPLICIT_WORK_TREE', 'GIT_GRAFT_FILE',
+  'GIT_REPLACE_REF_BASE', 'GIT_NO_REPLACE_OBJECTS', 'GIT_SHALLOW_FILE', 'GIT_INTERNAL_SUPER_PREFIX', 'GIT_QUARANTINE_PATH',
+];
+
+export function withoutRepositoryGitVariables(environment = process.env) {
+  const result = { ...environment };
+  for (const name of REPOSITORY_GIT_VARIABLES) delete result[name];
+  return result;
+}
+
 // The environment starts from either everything (inherit) or a small
 // allowlist; either way configured `set` values apply on top and `deny`
 // removes names last, so the two modes differ only in their starting point.
@@ -74,7 +94,7 @@ export function safeEnvironment(config = {}, source = process.env) {
     ...(config.allow ?? []),
   ]);
   const result = {};
-  if (config.inherit === true) Object.assign(result, source);
+  if (config.inherit === true) Object.assign(result, withoutRepositoryGitVariables(source));
   else for (const name of safeNames) if (source[name] !== undefined) result[name] = source[name];
   for (const [name, value] of Object.entries(config.set ?? {})) result[name] = String(value);
   for (const name of config.deny ?? []) delete result[name];

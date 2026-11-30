@@ -1,6 +1,6 @@
 import { copyFile, lstat, mkdir, readdir, readFile, readlink, realpath, rm, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { exists, isPathInside, runProcess } from './utils.mjs';
+import { exists, isPathInside, runProcess, withoutRepositoryGitVariables } from './utils.mjs';
 
 let worktreeMutationChain = Promise.resolve();
 
@@ -11,7 +11,7 @@ function serializeWorktreeMutation(operation) {
 }
 
 async function git(args, cwd, options = {}) {
-  const result = await runProcess('git', args, { cwd, env: options.env ?? process.env, timeoutMs: options.timeoutMs ?? 120_000 });
+  const result = await runProcess('git', args, { cwd, env: withoutRepositoryGitVariables(options.env ?? process.env), timeoutMs: options.timeoutMs ?? 120_000 });
   if (result.code !== 0 && !options.allowFailure) throw new Error(`git ${args.join(' ')} failed:\n${result.stderr || result.stdout}`);
   return result;
 }

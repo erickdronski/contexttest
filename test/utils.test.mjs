@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { environmentSecrets, findExecutable, isPathInside, parseArgs, redact, runProcess, safeEnvironment, seededRandom, seededShuffle, stableStringify, timestampId } from '../src/lib/utils.mjs';
+import { environmentSecrets, findExecutable, isPathInside, parseArgs, redact, runProcess, safeEnvironment, seededRandom, seededShuffle, stableStringify, timestampId, withoutRepositoryGitVariables } from '../src/lib/utils.mjs';
 
 test('redacts common token formats and explicit values', () => {
   const output = redact('key=sk-abcdefghijklmnopqrstuvwxyz secret=hunter2-value', ['hunter2-value']);
@@ -78,4 +78,12 @@ test('inline flag values preserve equals signs and empty values', () => {
   assert.deepEqual(parseArgs(['run', '--config=case=v2.json', '--out=a==b', '--task=']), {
     positional: ['run'], flags: { config: 'case=v2.json', out: 'a==b', task: '' },
   });
+});
+
+test('an inherited environment never carries variables that point Git at another repository', () => {
+  const source = { PATH: '/bin', GIT_DIR: '/repo/.git', GIT_INDEX_FILE: '/repo/.git/index', GIT_WORK_TREE: '/repo', GIT_CONFIG_COUNT: '1', GIT_AUTHOR_NAME: 'Me' };
+  const environment = safeEnvironment({ inherit: true }, source);
+  assert.deepEqual(Object.keys(environment).sort(), ['GIT_AUTHOR_NAME', 'GIT_CONFIG_COUNT', 'PATH']);
+  assert.equal(withoutRepositoryGitVariables(source).GIT_DIR, undefined);
+  assert.equal(safeEnvironment({ inherit: true, set: { GIT_DIR: '/explicit/.git' } }, source).GIT_DIR, '/explicit/.git', 'an explicit setting is still honored');
 });
