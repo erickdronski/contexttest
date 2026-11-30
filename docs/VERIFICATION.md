@@ -22,7 +22,8 @@ ContextTest evaluates other systems, so its own evidence path must be inspectabl
 | command line | [`test/cli.test.mjs`](../test/cli.test.mjs) | overrides on configs without `trials`, recorded seeds, value flags that refuse to run without a value, `ablate --dry-run` budgets that create nothing, `aggregate` artifacts and refusals, `report` for old and new kinds |
 | public documentation | [`test/documentation.test.mjs`](../test/documentation.test.mjs) | no broken local links, portable example data, JSON-to-HTML byte equality for every committed example |
 | installed package | [`scripts/smoke-install.mjs`](../scripts/smoke-install.mjs) | packed tarball installs in a clean consumer repository and completes an experiment, an ablation, and an aggregate of two runs |
-| GitHub Action | [`.github/workflows/ci.yml`](https://github.com/erickdronski/contexttest/blob/main/.github/workflows/ci.yml) | Action entrypoint executes from the repository and emits report artifacts |
+| Action entrypoint | [`test/action.test.mjs`](../test/action.test.mjs) | `src/action.mjs` run with runner-style `INPUT_*` variables (hyphens kept): reports land in `report-dir`, an empty input falls back to the default directory, outputs and the job summary are written |
+| GitHub Action | [`.github/workflows/ci.yml`](https://github.com/erickdronski/contexttest/blob/main/.github/workflows/ci.yml) | `action.yml` executes from the repository on a real runner; the job fails unless `report-json` is inside `report-dir` and the uploaded artifact is non-empty |
 
 ## Run the same gates locally
 

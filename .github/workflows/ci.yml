@@ -51,9 +51,14 @@ jobs:
           WINNER: ${{ steps.contexttest.outputs.winner }}
           REPORT_JSON: ${{ steps.contexttest.outputs.report-json }}
           REPORT_HTML: ${{ steps.contexttest.outputs.report-html }}
-        run: test "$WINNER" = candidate && test -f "$REPORT_JSON" && test -f "$REPORT_HTML"
+        run: |
+          test "$WINNER" = candidate
+          test "$REPORT_JSON" = "$GITHUB_WORKSPACE/action-report/report.json"
+          test "$REPORT_HTML" = "$GITHUB_WORKSPACE/action-report/report.html"
+          test -f "$REPORT_JSON" && test -f "$REPORT_HTML"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: action-smoke-report
           path: action-report/
+          if-no-files-found: error

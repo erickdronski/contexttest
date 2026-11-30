@@ -126,7 +126,8 @@ export async function prepareRun({ config, root, taskFilter, reportDir }) {
   const worktreeBase = path.join(stateRoot, 'worktrees');
   const reportBase = path.join(stateRoot, 'reports');
   const worktreeRoot = path.join(worktreeBase, runId);
-  const artifactRoot = path.resolve(reportDir ?? path.join(reportBase, runId));
+  // An empty string means "not set", as it does for an omitted Action input.
+  const artifactRoot = path.resolve(reportDir || path.join(reportBase, runId));
   if (isPathInside(worktreeRoot, artifactRoot)) throw new Error('reportDir cannot be inside the temporary worktree directory.');
   const tasks = taskFilter ? config.tasks.filter((task) => task.name === taskFilter) : config.tasks;
   if (!tasks.length) throw new Error(`No task named ${taskFilter}.`);

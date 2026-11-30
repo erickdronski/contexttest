@@ -8,6 +8,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 - Exit code 2, and the Action's `winner` output of `baseline`, now come only from a task-success or assertion-adherence difference. A gate that relied on a duration-based `baseline` verdict now sees a tie and exit 0. To gate on timing, read `variants[].summary.medianDurationMs` from `report.json` and apply your own threshold.
 
+### Added
+
+- `test/action.test.mjs` runs the Action entry point with runner-style inputs; the CI Action job now fails unless the reports land in `report-dir` and the uploaded artifact has files.
+
 ### Changed
 
 - A rename counts as the old path removed and the new path added, in changed files and in diff lines, whether the agent left it unstaged, staged it, or committed it. A staged rename used to count once, and its old path was invisible to `forbiddenPaths` and `allowedPaths`.
@@ -18,6 +22,7 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - Diff lines were undercounted for untracked files whose names contain non-ASCII characters or spaces Git quotes. File lists are now read NUL-separated, so every name is used exactly as it is on disk.
 - A difference of exactly 10 percentage points in task success, or 5 in assertion adherence, could fall just short of the threshold in floating point (15/20 − 13/20 is 0.09999999999999998), so it was reported as a tie or decided on the wrong basis. Thresholds now compare with a small tolerance, in experiments, aggregates, per-task rows, and ablation readings.
 - "Median duration" included the time assertion commands took, although the report documentation says it measures the agent alone; a 2.5-second test command turned an 80 ms agent into a 2.6 s trial. `durationMs` now stops when the agent exits.
+- The GitHub Action ignored its `report-dir` input on real runners and wrote `report.json` and `report.html` into the workspace root, replacing any files of those names there, while an upload step for `report-dir` found nothing. The runner exports the input as `INPUT_REPORT-DIR`, hyphen kept, and the Action read only `INPUT_REPORT_DIR`. Both spellings are now read, and an empty value means the default report directory.
 - Duration no longer decides a verdict. Arms with equal task success and adherence were ranked by median duration (a 15% difference was enough), so identical arms, or two agents that both crashed or were killed, could name a winner and exit 2 from timing noise. Such arms are now tied, and duration stays in the report as a measurement. When no trial passed in either arm, the verdict says so.
 
 ## [0.3.2] — 2026-11-24

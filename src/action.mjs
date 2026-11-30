@@ -4,7 +4,13 @@ import { runExperiment } from './lib/engine.mjs';
 import { agentLabel } from './lib/reporter.mjs';
 import { formatDuration, formatMoney } from './lib/utils.mjs';
 
-const input = (name) => process.env[`INPUT_${name.toUpperCase().replaceAll('-', '_')}`] ?? '';
+// The runner exports each input as INPUT_<NAME> with spaces turned into
+// underscores and everything else, hyphens included, kept: `report-dir`
+// arrives as INPUT_REPORT-DIR. The underscore spelling is accepted too.
+const input = (name) => {
+  const upper = name.toUpperCase().replaceAll(' ', '_');
+  return (process.env[`INPUT_${upper}`] ?? process.env[`INPUT_${upper.replaceAll('-', '_')}`] ?? '').trim();
+};
 const output = async (name, value) => {
   if (process.env.GITHUB_OUTPUT) {
     const delimiter = `contexttest_${Math.random().toString(36).slice(2)}`;
@@ -18,7 +24,7 @@ async function main() {
   const loaded = await loadConfig(process.cwd(), input('config'));
   if (input('attempts')) loaded.config.trials = { ...loaded.config.trials, attempts: Number(input('attempts')) };
   if (input('seed')) loaded.config.trials = { ...loaded.config.trials, seed: Number(input('seed')) };
-  const report = await runExperiment({ ...loaded, taskFilter: input('task') || undefined, reportDir: input('report-dir') });
+  const report = await runExperiment({ ...loaded, taskFilter: input('task') || undefined, reportDir: input('report-dir') || undefined });
   await output('winner', report.comparison.winner);
   await output('report-json', report.artifacts.json);
   await output('report-html', report.artifacts.html);
