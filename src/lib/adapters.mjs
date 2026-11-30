@@ -36,6 +36,7 @@ export function deliveryWarning(provider, delivery) {
 // Recognize runs where the agent never started, so they invalidate the
 // experiment instead of being scored as the agent failing the task.
 export function agentStartFailure(agent, result) {
+  if (result.spawnError === 'E2BIG') return `Could not start ${result.command}: the prompt and arguments are too long for a command line (E2BIG). Shorten the task prompt, or have the agent read it from a file.`;
   if (result.spawnError) return `Could not start ${result.command}: ${result.spawnError}. Check that the agent executable is installed and on PATH.`;
   if (agent.provider === 'codex' && Number.isInteger(result.code) && result.code !== 0 && !result.timedOut && typeof result.stdout === 'string') {
     const usage = result.usage ?? {};

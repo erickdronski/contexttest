@@ -156,6 +156,7 @@ export function validateConfig(config) {
   if (!nonEmpty(config.project)) errors.push('project must be a non-empty string.');
   if (config.baseRef !== undefined && !nonEmpty(config.baseRef)) errors.push('baseRef must be a non-empty string.');
   if (config.instructionFile !== undefined && !safeRelativePath(config.instructionFile)) errors.push('instructionFile must be a relative path inside the repository.');
+  else if (config.instructionFile !== undefined && config.instructionFile.split(/[\\/]/).includes('.git')) errors.push('instructionFile cannot be inside a .git directory.');
   if (!isObject(config.agent)) errors.push('agent must be an object.');
   if (!config.agent?.provider || !PROVIDERS.includes(config.agent.provider)) errors.push('agent.provider must be codex, claude, command, or mock.');
   if (isObject(config.agent)) {
@@ -260,7 +261,7 @@ export function configWarnings(config) {
 
 export async function loadConfig(start = process.cwd(), explicit) {
   const configPath = await findConfig(start, explicit);
-  const config = await readJson(configPath);
+  const config = await readJson(configPath, 'ContextTest configuration (contexttest.json)');
   const errors = validateConfig(config);
   if (errors.length) throw new Error(`Invalid ContextTest configuration:\n- ${errors.join('\n- ')}`);
   return { config, configPath, root: path.dirname(configPath) };

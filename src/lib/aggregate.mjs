@@ -1,10 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { lstat, readFile, realpath, writeFile } from 'node:fs/promises';
+import { lstat, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { agentStartFailure } from './adapters.mjs';
 import { analyzeExperiment, deliveryWarnings, ensureSafeStateDirectory } from './engine.mjs';
 import { agentLabel, renderAggregateHtml, reportKind } from './reporter.mjs';
-import { ensureDir, slug, timestampId, VERSION, writeJson } from './utils.mjs';
+import { ensureDir, readJson, slug, timestampId, VERSION, writeJson } from './utils.mjs';
 
 // Pool several experiment reports of the same experiment into one paired
 // analysis. Pairs never cross runs: attempts are renumbered per source run, so
@@ -186,7 +186,7 @@ export async function loadReports(files, cwd = process.cwd()) {
   return Promise.all(files.map(async (file) => {
     const absolute = path.resolve(cwd, file);
     let report;
-    try { report = JSON.parse(await readFile(absolute, 'utf8')); }
+    try { report = await readJson(absolute, 'report.json'); }
     catch (error) { throw new Error(`Could not read ${file} as a JSON report: ${error.message}`); }
     return { path: path.relative(cwd, absolute).split(path.sep).join('/') || file, absolute, report };
   }));

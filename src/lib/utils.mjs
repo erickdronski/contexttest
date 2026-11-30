@@ -48,9 +48,24 @@ export async function ensureDir(target) {
   return target;
 }
 
-export async function readJson(target) {
-  const raw = await readFile(target, 'utf8');
-  try { return JSON.parse(raw); } catch (error) {
+// Turn the file-system errors a user can cause into sentences that say what
+// to do, instead of raw codes such as EISDIR.
+export function describeFileError(error, target, what = 'file') {
+  switch (error?.code) {
+    case 'ENOENT': return new Error(`${target} does not exist; pass the path of the ${what}.`);
+    case 'EISDIR': return new Error(`${target} is a directory; pass the path of the ${what} itself.`);
+    case 'EACCES': case 'EPERM': return new Error(`${target} cannot be accessed (${error.code}); check its permissions.`);
+    case 'ENOTDIR': return new Error(`${target} is not inside a directory; check the path.`);
+    default: return error;
+  }
+}
+
+// JSON as editors save it: a leading byte-order mark (Windows editors and
+// PowerShell add one) is not part of the document.
+export async function readJson(target, what = 'JSON file') {
+  let raw;
+  try { raw = await readFile(target, 'utf8'); } catch (error) { throw describeFileError(error, target, what); }
+  try { return JSON.parse(raw.replace(/^\uFEFF/, '')); } catch (error) {
     throw new Error(`Could not parse JSON at ${target}: ${error.message}`);
   }
 }

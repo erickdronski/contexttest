@@ -254,3 +254,18 @@ test('a report directory that cannot be written is refused before any agent runs
     await chmod(readOnly, 0o755);
   }
 });
+
+test('a configuration saved with a byte-order mark loads, and file mistakes get plain messages', async () => {
+  const root = await repository();
+  const configPath = path.join(root, 'contexttest.json');
+  await writeFile(configPath, `﻿${await readFile(configPath, 'utf8')}`);
+  const doctor = await contexttest(root, 'doctor');
+  assert.match(doctor.stdout, /✓ configuration/);
+  const directory = await contexttest(root, 'run', '--config', '.git');
+  assert.equal(directory.code, 1);
+  assert.match(directory.stderr, /\.git is a directory; pass the path of the ContextTest configuration \(contexttest\.json\) itself\./);
+  const missing = await contexttest(root, 'report', 'nope.json');
+  assert.match(missing.stderr, /nope\.json does not exist; pass the path of the report\.json\./);
+  const outputDirectory = await contexttest(root, 'report', path.join(cli, '../../examples/calculator/output/report.json'), '--output', root);
+  assert.match(outputDirectory.stderr, /is a directory; pass the path of the HTML file to write itself\./);
+});

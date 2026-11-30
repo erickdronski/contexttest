@@ -198,3 +198,9 @@ test('validates the trial-order seed and rejects unknown trial settings', () => 
   config.trials = { atempts: 5 };
   assert.match(validateConfig(config).join('\n'), /Unknown property trials.atempts/);
 });
+
+test('the instruction file cannot live inside .git', () => {
+  const config = createStarterConfig();
+  config.instructionFile = '.git/config';
+  assert.match(validateConfig(config).join('\n'), /instructionFile cannot be inside a \.git directory/);
+});

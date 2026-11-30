@@ -9,7 +9,7 @@ import { assertGitRepository, currentCommit, pathExistsAtRef, persistedGitCreden
 import { planAblation, runAblation } from './lib/ablation.mjs';
 import { aggregateReports, loadReports, writeAggregate } from './lib/aggregate.mjs';
 import { renderAblationPlan, renderAblationTerminal, renderAggregateTerminal, renderReport, renderTerminalReport, reportKind } from './lib/reporter.mjs';
-import { exists, findExecutable, isPathInside, parseArgs, runProcess, stableStringify, VERSION, withoutRepositoryGitVariables, writeJson } from './lib/utils.mjs';
+import { describeFileError, exists, findExecutable, isPathInside, parseArgs, readJson, runProcess, stableStringify, VERSION, withoutRepositoryGitVariables, writeJson } from './lib/utils.mjs';
 
 const HELP = `
 ContextTest — A/B testing for coding-agent instructions
@@ -226,10 +226,10 @@ async function doctor(flags) {
 async function reportCommand(positional, flags) {
   const input = positional[1];
   if (!input) throw new Error('report requires a report.json path.');
-  const data = JSON.parse(await readFile(path.resolve(input), 'utf8'));
+  const data = await readJson(path.resolve(input), 'report.json');
   const kind = reportKind(data);
   const output = path.resolve(valueFlag(flags, 'output') ?? path.join(path.dirname(input), 'report.html'));
-  await writeFile(output, renderReport(data), 'utf8');
+  try { await writeFile(output, renderReport(data), 'utf8'); } catch (error) { throw describeFileError(error, output, 'HTML file to write'); }
   log(`Wrote ${output} (${kind} report)`);
 }
 

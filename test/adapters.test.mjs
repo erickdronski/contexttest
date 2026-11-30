@@ -179,3 +179,7 @@ test('configured values reach the agent and are redacted the same way with or wi
     assert.deepEqual([env.CLAUDE_CODE_DISABLE_AUTO_MEMORY, env.AGENT_MODE], ['1', 'configured'], `inherit: ${inherit}`);
   }
 });
+
+test('a prompt too long for a command line is named as the cause', () => {
+  assert.match(agentStartFailure({ provider: 'codex' }, { command: 'codex', spawnError: 'E2BIG' }), /too long for a command line \(E2BIG\)/);
+});
