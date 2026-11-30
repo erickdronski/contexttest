@@ -42,7 +42,7 @@ npm audit --audit-level=low
 
 ## Public CI matrix
 
-Every push and pull request runs the same check and clean-install smoke test on current Node 20, 22, and 24. A separate job invokes `action.yml` directly against the deterministic fixture and verifies the Action outputs and copied JSON/HTML artifacts.
+Every push to `main` and every pull request runs the same check and clean-install smoke test on Node 20.11.0 (the oldest supported) and current Node 20, 22, and 24. A separate job invokes `action.yml` directly against the deterministic fixture and verifies the Action outputs and copied JSON/HTML artifacts.
 
 This catches two different release failures:
 

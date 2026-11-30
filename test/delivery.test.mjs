@@ -53,9 +53,12 @@ async function git(root, ...args) {
   await exec('git', args, { cwd: root, env: { ...process.env, GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com' } });
 }
 
+// The .mjs extension makes Node load the fake as an ES module on every
+// supported version; an extensionless file relies on module-syntax
+// detection, which Node 20.11 does not have.
 async function fakeClaude() {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'contexttest-fake-claude-'));
-  const executable = path.join(directory, 'claude');
+  const executable = path.join(directory, 'claude.mjs');
   await writeFile(executable, FAKE_CLAUDE);
   await chmod(executable, 0o755);
   return executable;

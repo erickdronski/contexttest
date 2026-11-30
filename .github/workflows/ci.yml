@@ -11,7 +11,8 @@ jobs:
   verify:
     strategy:
       matrix:
-        node: [20, 22, 24]
+        # 20.11.0 is the oldest version package.json supports.
+        node: ['20.11.0', 20, 22, 24]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
