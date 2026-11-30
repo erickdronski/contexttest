@@ -12,7 +12,11 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 - In GitHub Actions, a run now stops before any agent starts when the repository's Git configuration holds an HTTP authorization header, which is what `actions/checkout` stores unless `persist-credentials: false` is set. Every trial worktree inherits that configuration, so every agent could read the job token. Add `persist-credentials: false` to the `actions/checkout` step; ContextTest needs no Git credentials. Outside Actions the same configuration produces a `credentials` warning instead.
 
+- Unknown flags, misspelled flags, and unexpected positional arguments are now errors (`Unknown option --atempts (did you mean --attempts?).`); they used to be ignored, so `run --atempts 5` ran with the default. Boolean flags (`--json`, `--keep-worktrees`, `--dry-run`, `--force`) no longer take the next argument as their value and accept only `=true` or `=false` inline; `--keep-worktrees=false` now means false. Remove or correct the flag the message names.
+
 ### Added
+
+- `-h` and `-V` (also `-v`), `contexttest <command> --help` and `contexttest help <command>` with each command's usage, purpose, and the exit codes; unknown commands suggest the closest one.
 
 - Each trial snapshots the state its worktree shares with the main repository (refs, including branches, tags, and the stash; local configuration; hook files; the main checkout) before and after the agent runs. Changes are recorded on the trial as `sharedStateChanges`, listed in its HTML trial card, and summarized in a `shared-state` report warning. Descriptions name keys and paths, never configuration values.
 - `contexttest doctor` checks that every assertion command's executable can be found.

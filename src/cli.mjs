@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { configWarnings, createStarterConfig, loadConfig, variantAgents } from './lib/config.mjs';
+import { configWarnings, createStarterConfig, loadConfig, suggestKey, variantAgents } from './lib/config.mjs';
 import { runExperiment } from './lib/engine.mjs';
 import { withInterrupts } from './lib/interrupt.mjs';
 import { agentEnvironment, deliveryFor, deliveryWarning, ISOLATION_ENV, ISOLATION_FLAGS } from './lib/adapters.mjs';
@@ -11,19 +11,60 @@ import { aggregateReports, loadReports, writeAggregate } from './lib/aggregate.m
 import { renderAblationPlan, renderAblationTerminal, renderAggregateTerminal, renderReport, renderTerminalReport, reportKind } from './lib/reporter.mjs';
 import { describeFileError, exists, findExecutable, isPathInside, parseArgs, readJson, runProcess, stableStringify, VERSION, withoutRepositoryGitVariables, writeJson } from './lib/utils.mjs';
 
+// Every command, its flags, and the help text built from them. Parsing is
+// strict: an unknown or misspelled flag stops the command instead of being
+// ignored, because an ignored `--atempts 5` silently runs the default.
+const COMMANDS = {
+  init: {
+    usage: 'contexttest init [--force]',
+    summary: 'Write a starter contexttest.json and AGENTS.candidate.md into the current directory and add .contexttest/ to .gitignore. --force replaces an existing contexttest.json.',
+    booleans: ['force'],
+  },
+  run: {
+    usage: 'contexttest run [--config path] [--task name] [--attempts n] [--seed n]\n                  [--keep-worktrees] [--report-dir path] [--json]',
+    summary: 'Run every task with both variants in paired, isolated worktrees and write report.json and report.html.',
+    values: ['config', 'task', 'attempts', 'seed', 'reportDir'],
+    booleans: ['keepWorktrees', 'json'],
+  },
+  ablate: {
+    usage: 'contexttest ablate [--config path] [--variant name] [--level 2]\n                     [--sections "A,B"] [--task name] [--attempts n] [--seed n]\n                     [--dry-run] [--keep-worktrees] [--report-dir path] [--json]',
+    summary: "Measure each section of a variant's instruction file: the full file against the file without that section. --dry-run prints the outline and run budget without running anything.",
+    values: ['config', 'variant', 'level', 'sections', 'task', 'attempts', 'seed', 'reportDir'],
+    booleans: ['dryRun', 'keepWorktrees', 'json'],
+  },
+  aggregate: {
+    usage: 'contexttest aggregate <report.json> <report.json>... [--out dir] [--json]',
+    summary: 'Pool two or more experiment reports of the same experiment into one paired analysis.',
+    values: ['out'],
+    booleans: ['json'],
+    positionals: Infinity,
+  },
+  doctor: {
+    usage: 'contexttest doctor [--config path]',
+    summary: 'Check the configuration, Git state, task refs, instruction files, and the executables an experiment needs, without running an agent.',
+    values: ['config'],
+  },
+  report: {
+    usage: 'contexttest report <report.json> [--output report.html]',
+    summary: 'Render the HTML for any report kind from its report.json.',
+    values: ['output'],
+    positionals: 1,
+  },
+};
+
+const EXIT_CODES = `Exit codes
+  0    success: the candidate leads or there is no clear winner; ablate, doctor,
+       aggregate, and report completed
+  1    configuration, input, or infrastructure failure
+  2    the baseline leads on task success or assertion adherence (run, aggregate)
+  130  interrupted (143 for SIGTERM); finished trials are kept in trials.jsonl`;
+
 const HELP = `
 ContextTest — A/B testing for coding-agent instructions
 
 Usage
-  contexttest init [--force]
-  contexttest run [--config path] [--task name] [--attempts n] [--seed n]
-                  [--keep-worktrees] [--report-dir path] [--json]
-  contexttest ablate [--config path] [--variant name] [--level 2]
-                     [--sections "A,B"] [--task name] [--attempts n] [--seed n]
-                     [--dry-run] [--keep-worktrees] [--report-dir path] [--json]
-  contexttest aggregate <report.json> <report.json>... [--out dir] [--json]
-  contexttest doctor [--config path]
-  contexttest report <report.json> [--output report.html]
+${Object.values(COMMANDS).map((command) => `  ${command.usage}`).join('\n')}
+  contexttest <command> --help
   contexttest --version
 
 Examples
@@ -33,7 +74,39 @@ Examples
   contexttest ablate --dry-run
   contexttest ablate --sections "Testing,Style" --attempts 5
   contexttest aggregate runs/*/report.json --out pooled
+
+${EXIT_CODES}
+
+Documentation: https://github.com/erickdronski/contexttest#readme
 `;
+
+const kebab = (name) => name.replace(/[A-Z]/g, (char) => `-${char.toLowerCase()}`);
+
+function commandHelp(name) {
+  const command = COMMANDS[name];
+  return `${command.usage}\n\n${command.summary}\n\n${EXIT_CODES}\n\nDocumentation: https://github.com/erickdronski/contexttest#readme`;
+}
+
+function parseCommandLine(argv) {
+  const aliases = { '-h': '--help', '-V': '--version', '-v': '--version' };
+  const first = argv.findIndex((item) => !item.startsWith('-'));
+  const name = first === -1 ? undefined : argv[first];
+  const command = COMMANDS[name];
+  if (name !== undefined && !command && name !== 'help' && name !== 'version') {
+    const suggestion = suggestKey(name, Object.keys(COMMANDS));
+    throw new Error(`Unknown command: ${name}${suggestion ? ` (did you mean ${suggestion}?)` : ''}\n\n${HELP.trim()}`);
+  }
+  const values = command?.values ?? [];
+  const booleans = ['help', 'version', ...(command?.booleans ?? [])];
+  const known = [...values, ...booleans].map(kebab);
+  const { positional, flags } = parseArgs(argv, { values, booleans, aliases, suggest: (flag) => suggestKey(flag, known) });
+  if (command && !flags.help) {
+    const extra = positional.slice(1);
+    const allowed = command.positionals ?? 0;
+    if (extra.length > allowed) throw new Error(`Unexpected argument ${JSON.stringify(extra[allowed])} for contexttest ${name}.\n\n${commandHelp(name)}`);
+  }
+  return { positional, flags };
+}
 
 function log(message = '') { process.stdout.write(`${message}\n`); }
 
@@ -85,7 +158,7 @@ async function run(flags) {
   const report = await withInterrupts((signal) => runExperiment({
     ...loaded,
     taskFilter: valueFlag(flags, 'task'),
-    keepWorktrees: Boolean(flags.keepWorktrees),
+    keepWorktrees: flags.keepWorktrees === true,
     reportDir: valueFlag(flags, 'reportDir'),
     onEvent: progress(flags),
     signal,
@@ -124,7 +197,7 @@ async function ablate(flags) {
     return;
   }
   if (!flags.json) log(`\n${renderAblationPlan(plan)}`);
-  const report = await withInterrupts((signal) => runAblation({ ...options, keepWorktrees: Boolean(flags.keepWorktrees), reportDir: valueFlag(flags, 'reportDir'), onEvent: progress(flags), signal }));
+  const report = await withInterrupts((signal) => runAblation({ ...options, keepWorktrees: flags.keepWorktrees === true, reportDir: valueFlag(flags, 'reportDir'), onEvent: progress(flags), signal }));
   log(flags.json ? JSON.stringify(report) : renderAblationTerminal(report));
 }
 
@@ -234,9 +307,11 @@ async function reportCommand(positional, flags) {
 }
 
 async function main() {
-  const { positional, flags } = parseArgs(process.argv.slice(2));
+  const { positional, flags } = parseCommandLine(process.argv.slice(2));
   const command = positional[0];
   if (flags.version || command === 'version') return log(VERSION);
+  if (command === 'help' && COMMANDS[positional[1]]) return log(commandHelp(positional[1]));
+  if (flags.help && COMMANDS[command]) return log(commandHelp(command));
   if (flags.help || !command || command === 'help') return log(HELP.trim());
   if (command === 'init') return init(flags);
   if (command === 'run') return run(flags);

@@ -269,3 +269,40 @@ test('a configuration saved with a byte-order mark loads, and file mistakes get 
   const outputDirectory = await contexttest(root, 'report', path.join(cli, '../../examples/calculator/output/report.json'), '--output', root);
   assert.match(outputDirectory.stderr, /is a directory; pass the path of the HTML file to write itself\./);
 });
+
+test('misspelled flags, stray arguments, and bad boolean values stop the command', async () => {
+  const root = await repository();
+  const typo = await contexttest(root, 'run', '--atempts', '5');
+  assert.equal(typo.code, 1);
+  assert.match(typo.stderr, /Unknown option --atempts \(did you mean --attempts\?\)/);
+  const stray = await contexttest(root, 'run', 'extra');
+  assert.equal(stray.code, 1);
+  assert.match(stray.stderr, /Unexpected argument "extra" for contexttest run/);
+  const command = await contexttest(root, 'rn');
+  assert.match(command.stderr, /Unknown command: rn \(did you mean run\?\)/);
+  const value = await contexttest(root, 'run', '--json=maybe');
+  assert.match(value.stderr, /--json takes no value \(or true or false\), not "maybe"/);
+});
+
+test('-h, -V, and per-command help work', async () => {
+  const root = await repository();
+  assert.match((await contexttest(root, '-V')).stdout, /^\d+\.\d+\.\d+\n$/);
+  assert.match((await contexttest(root, '-h')).stdout, /Exit codes/);
+  const runHelp = await contexttest(root, 'run', '--help');
+  assert.equal(runHelp.code, 0);
+  assert.match(runHelp.stdout, /^contexttest run \[--config path\][\s\S]*paired, isolated worktrees[\s\S]*130 +interrupted/);
+  assert.equal((await contexttest(root, 'help', 'ablate')).stdout.startsWith('contexttest ablate'), true);
+});
+
+test('--keep-worktrees=false removes worktrees, and a boolean flag never swallows the next argument', async () => {
+  const root = await repository();
+  const result = await contexttest(root, 'run', '--attempts', '1', '--keep-worktrees=false', '--json');
+  assert.equal(result.code, 0, result.stderr);
+  const listed = await exec('git', ['worktree', 'list', '--porcelain'], { cwd: root });
+  assert.equal(listed.stdout.split('\n').filter((line) => line.startsWith('worktree ')).length, 1);
+  const first = JSON.parse(result.stdout).artifacts.json;
+  const second = JSON.parse((await contexttest(root, 'run', '--attempts', '1', '--json')).stdout).artifacts.json;
+  const pooled = await contexttest(root, 'aggregate', '--json', first, second, '--out', 'pooled');
+  assert.equal(pooled.code, 0, pooled.stderr);
+  assert.equal(JSON.parse(pooled.stdout).sources.length, 2);
+});

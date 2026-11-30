@@ -200,19 +200,48 @@ export async function runProcess(command, args = [], options = {}) {
   });
 }
 
-export function parseArgs(argv) {
+const camelCase = (name) => name.replace(/-([a-z])/g, (_, char) => char.toUpperCase());
+
+// Without a spec every flag is accepted and takes the next argument as its
+// value when one follows. With a spec ({ values, booleans, aliases,
+// suggest }) only the listed flags are accepted, boolean flags never
+// consume the next argument and take only `true` or `false` inline, and a
+// value flag without a value is an error.
+export function parseArgs(argv, spec = null) {
   const positional = [];
   const flags = {};
+  const values = new Set(spec?.values ?? []);
+  const booleans = new Set(spec?.booleans ?? []);
   for (let index = 0; index < argv.length; index += 1) {
-    const item = argv[index];
-    if (!item.startsWith('--')) { positional.push(item); continue; }
+    const raw = argv[index];
+    const item = spec?.aliases?.[raw] ?? raw;
+    if (!item.startsWith('--') || item === '--') {
+      if (spec && item.startsWith('-') && item !== '-') throw new Error(`Unknown option ${raw}.`);
+      positional.push(item);
+      continue;
+    }
     const separator = item.indexOf('=');
     const rawName = item.slice(2, separator === -1 ? undefined : separator);
     const inline = separator === -1 ? undefined : item.slice(separator + 1);
-    const name = rawName.replace(/-([a-z])/g, (_, char) => char.toUpperCase());
-    if (inline !== undefined) flags[name] = inline;
-    else if (argv[index + 1] && !argv[index + 1].startsWith('--')) flags[name] = argv[++index];
-    else flags[name] = true;
+    const name = camelCase(rawName);
+    if (!spec) {
+      if (inline !== undefined) flags[name] = inline;
+      else if (argv[index + 1] && !argv[index + 1].startsWith('--')) flags[name] = argv[++index];
+      else flags[name] = true;
+      continue;
+    }
+    if (booleans.has(name)) {
+      if (inline === undefined || inline === 'true') flags[name] = true;
+      else if (inline === 'false') flags[name] = false;
+      else throw new Error(`--${rawName} takes no value (or true or false), not ${JSON.stringify(inline)}.`);
+    } else if (values.has(name)) {
+      if (inline !== undefined) flags[name] = inline;
+      else if (index + 1 < argv.length && !argv[index + 1].startsWith('--')) flags[name] = argv[++index];
+      else throw new Error(`--${rawName} requires a value.`);
+    } else {
+      const suggestion = spec.suggest?.(rawName);
+      throw new Error(`Unknown option --${rawName}${suggestion ? ` (did you mean --${suggestion}?)` : ''}.`);
+    }
   }
   return { positional, flags };
 }
