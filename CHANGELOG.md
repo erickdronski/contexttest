@@ -2,6 +2,16 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This project uses semantic versioning.
 
+## [Unreleased]
+
+### Breaking
+
+- Exit code 2, and the Action's `winner` output of `baseline`, now come only from a task-success or assertion-adherence difference. A gate that relied on a duration-based `baseline` verdict now sees a tie and exit 0. To gate on timing, read `variants[].summary.medianDurationMs` from `report.json` and apply your own threshold.
+
+### Fixed
+
+- Duration no longer decides a verdict. Arms with equal task success and adherence were ranked by median duration (a 15% difference was enough), so identical arms, or two agents that both crashed or were killed, could name a winner and exit 2 from timing noise. Such arms are now tied, and duration stays in the report as a measurement. When no trial passed in either arm, the verdict says so.
+
 ## [0.3.2] — 2026-11-24
 
 ### Fixed

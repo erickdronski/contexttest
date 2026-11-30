@@ -114,3 +114,24 @@ test('aggregate pools committed runs, writes both artifacts, and explains refusa
   assert.equal(mixed.code, 1);
   assert.match(mixed.stderr, /is an ablation report/);
 });
+
+// Both arms crash; the arm with instructions takes longer to do it. Only
+// duration differs, and duration must never produce a verdict or exit code 2.
+test('agents that crash in both arms produce a tie and exit 0, whatever their durations', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'contexttest-cli-crash-'));
+  await exec('git', ['init'], { cwd: root, env: gitEnv });
+  await writeFile(path.join(root, 'crash.mjs'), "import { existsSync } from 'node:fs';\nsetTimeout(() => process.exit(3), existsSync('AGENTS.md') ? 400 : 5);\n");
+  await writeFile(path.join(root, 'contexttest.json'), `${JSON.stringify({
+    version: 1, project: 'crash', agent: { provider: 'mock', timeoutMinutes: 1 }, trials: { attempts: 3 },
+    variants: [{ name: 'without', disabled: true }, { name: 'with', content: 'Rules\n' }],
+    tasks: [{ name: 'task', prompt: 'do it', mock: { command: [process.execPath, 'crash.mjs'] } }],
+  }, null, 2)}\n`);
+  await exec('git', ['add', '.'], { cwd: root, env: gitEnv });
+  await exec('git', ['commit', '-m', 'fixture'], { cwd: root, env: gitEnv });
+  const result = await contexttest(root, 'run', '--json');
+  assert.equal(result.code, 0, result.stderr);
+  const report = JSON.parse(result.stdout.trim());
+  assert.deepEqual([report.variants[0].summary.passRate, report.variants[1].summary.passRate], [0, 0]);
+  assert.ok(report.variants[1].summary.medianDurationMs > 2 * report.variants[0].summary.medianDurationMs, 'the arms differ in duration');
+  assert.deepEqual([report.comparison.winner, report.comparison.basis], ['tie', null]);
+});

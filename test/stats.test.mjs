@@ -32,10 +32,19 @@ test('candidate wins on a material pass-rate improvement', () => {
   assert.equal(comparison.signal, 'directional');
 });
 
-test('duration breaks an otherwise equal tie only when material', () => {
+test('duration never decides a verdict, however large the difference', () => {
   const baseline = { attempts: 10, passRate: 1, meanAssertionScore: 1, medianDurationMs: 100 };
-  const candidate = { attempts: 10, passRate: 1, meanAssertionScore: 1, medianDurationMs: 70 };
-  assert.equal(compareVariants(baseline, candidate).winner, 'candidate');
+  for (const medianDurationMs of [70, 300, 10_000]) {
+    const comparison = compareVariants(baseline, { ...baseline, medianDurationMs });
+    assert.deepEqual([comparison.winner, comparison.basis], ['tie', null]);
+  }
+});
+
+test('two arms that both failed every trial are tied, with a reason that says so', () => {
+  const crashed = (medianDurationMs) => ({ attempts: 3, passRate: 0, meanAssertionScore: 0, medianDurationMs });
+  const comparison = compareVariants(crashed(40), crashed(400));
+  assert.deepEqual([comparison.winner, comparison.basis], ['tie', null]);
+  assert.match(comparison.reason, /No trial passed in either arm/);
 });
 
 test('computes a two-sided exact paired p-value', () => {
@@ -129,10 +138,10 @@ test('Holm adjustment controls chance findings across several sections', () => {
   assert.deepEqual(holmAdjust([]), []);
 });
 
-test('comparisons record whether success, adherence, or duration decided them', () => {
+test('comparisons record whether success or adherence decided them', () => {
   const base = { attempts: 6, passRate: 1, meanAssertionScore: 1, medianDurationMs: 100 };
   assert.equal(compareVariants(base, { ...base, passRate: 0.5 }).basis, 'success');
   assert.equal(compareVariants(base, { ...base, meanAssertionScore: 0.9 }).basis, 'adherence');
-  assert.equal(compareVariants(base, { ...base, medianDurationMs: 50 }).basis, 'duration');
+  assert.equal(compareVariants(base, { ...base, medianDurationMs: 50 }).basis, null);
   assert.equal(compareVariants(base, base).basis, null);
 });

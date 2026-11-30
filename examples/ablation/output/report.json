@@ -1028,7 +1028,7 @@
       "comparison": {
         "winner": "tie",
         "basis": null,
-        "reason": "The variants are effectively tied on the measured outcomes.",
+        "reason": "The variants are effectively tied on task success and assertion adherence.",
         "passRateDelta": 0,
         "assertionScoreDelta": 0,
         "signal": "early",
@@ -1061,7 +1061,7 @@
           "comparison": {
             "winner": "tie",
             "basis": null,
-            "reason": "The variants are effectively tied on the measured outcomes.",
+            "reason": "The variants are effectively tied on task success and assertion adherence.",
             "passRateDelta": 0,
             "assertionScoreDelta": 0,
             "signal": "early",
@@ -1190,7 +1190,7 @@
       "comparison": {
         "winner": "tie",
         "basis": null,
-        "reason": "The variants are effectively tied on the measured outcomes.",
+        "reason": "The variants are effectively tied on task success and assertion adherence.",
         "passRateDelta": 0,
         "assertionScoreDelta": 0,
         "signal": "early",
@@ -1223,7 +1223,7 @@
           "comparison": {
             "winner": "tie",
             "basis": null,
-            "reason": "The variants are effectively tied on the measured outcomes.",
+            "reason": "The variants are effectively tied on task success and assertion adherence.",
             "passRateDelta": 0,
             "assertionScoreDelta": 0,
             "signal": "early",

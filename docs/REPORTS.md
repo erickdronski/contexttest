@@ -52,7 +52,7 @@ The top table answers the quickest questions:
 
 A warning panel above the table appears whenever ContextTest has a reason to doubt the result—for example an instruction file the agent does not load on its own. Read it before the numbers.
 
-The verdict prioritizes a material task-success difference, then assertion adherence, then duration only when success is equal. It is a practical comparison rule, not a claim of universal superiority.
+The verdict considers a material task-success difference (10 percentage points or more), then assertion adherence (5 points or more); otherwise the arms are tied. Duration, diff size, tokens, and cost are measurements, never verdicts: a median over a few runs is too noisy to judge on, and two agents that both crashed differ only in how long they took to crash. It is a practical comparison rule, not a claim of universal superiority.
 
 Under the reason, the verdict states what differed between the arms, from the `treatment` record: only the instructions, only the agent (naming the providers and models, or the settings that changed), both, or neither. `treatment.differs` lists `instructions` and/or `agent`; `treatment.agentSettings` names every agent setting that differs. Two arms count as the same agent only when every setting matches—each variant's `agent.digest` covers them all. When both instructions and agent change, the report adds a warning: the result cannot be attributed to either one alone.
 

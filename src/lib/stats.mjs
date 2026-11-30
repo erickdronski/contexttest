@@ -141,9 +141,13 @@ export function assessTreatmentDelivery({ left, right }) {
 export function compareVariants(left, right, paired = null, delivery = null) {
   const passDelta = right.passRate - left.passRate;
   const scoreDelta = (right.meanAssertionScore ?? 0) - (left.meanAssertionScore ?? 0);
+  // Only task success and assertion adherence can name a leader. Duration,
+  // diff size, tokens, and cost stay in the report as measurements: a median
+  // over a few runs is mostly scheduling noise, and two agents that both
+  // crashed differ only in how long they took to crash.
   let winner = 'tie';
   let basis = null;
-  let reason = 'The variants are effectively tied on the measured outcomes.';
+  let reason = 'The variants are effectively tied on task success and assertion adherence.';
   if (Math.abs(passDelta) >= 0.1) {
     winner = passDelta > 0 ? 'candidate' : 'baseline';
     basis = 'success';
@@ -152,13 +156,8 @@ export function compareVariants(left, right, paired = null, delivery = null) {
     winner = scoreDelta > 0 ? 'candidate' : 'baseline';
     basis = 'adherence';
     reason = `${Math.abs(scoreDelta * 100).toFixed(0)} percentage-point difference in assertion adherence.`;
-  } else if (left.passRate === right.passRate && left.medianDurationMs && right.medianDurationMs) {
-    const durationDelta = (right.medianDurationMs - left.medianDurationMs) / left.medianDurationMs;
-    if (Math.abs(durationDelta) >= 0.15) {
-      winner = durationDelta < 0 ? 'candidate' : 'baseline';
-      basis = 'duration';
-      reason = `${Math.abs(durationDelta * 100).toFixed(0)}% difference in median duration at equal success.`;
-    }
+  } else if (left.attempts > 0 && right.attempts > 0 && left.passRate === 0 && right.passRate === 0) {
+    reason = 'No trial passed in either arm, so there is nothing to compare. Read the trial diagnostics before running more attempts.';
   }
   const attempts = Math.min(left.attempts, right.attempts);
   const pValue = paired?.pValue ?? null;

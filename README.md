@@ -259,7 +259,7 @@ Exit codes:
 |---:|---|
 | `0` | Candidate leads or there is no clear winner; an ablation completed |
 | `1` | Configuration or infrastructure failure |
-| `2` | Baseline leads—in a run or a pooled aggregate; useful as a CI regression gate |
+| `2` | Baseline leads on task success or assertion adherence—in a run or a pooled aggregate; useful as a CI regression gate. Duration never decides a verdict |
 
 ## Find out which sections earn their place
 
@@ -435,7 +435,7 @@ Coding-agent behavior is stochastic. One run is a story, not a measurement.
 - At five or more pairs, evidence remains directional until the paired p-value is at most `0.05`; `p ≤ 0.01` is labeled strong.
 - When token usage suggests the treatment never reached the agent, the label is `doubtful` regardless of sample size or p-value.
 
-The verdict is a practical leader, not a universal truth. It first considers a material task-success difference, then assertion adherence, then duration only when success is equal. The report also breaks results down by task so an aggregate win cannot quietly hide a task-specific regression. Tasks should represent real repository work, assertions should be deterministic, and conclusions should be replicated across repositories or task families.
+The verdict is a practical leader, not a universal truth. It considers a material task-success difference (10 percentage points or more), then assertion adherence (5 points or more); otherwise the arms are tied. Duration, diff size, tokens, and cost are shown as measurements, never verdicts, because a median over a few runs is too noisy to judge on. The report also breaks results down by task so an aggregate win cannot quietly hide a task-specific regression. Tasks should represent real repository work, assertions should be deterministic, and conclusions should be replicated across repositories or task families.
 
 The JSON report records resolved task commits, a configuration digest, runtime metadata, setup count, every trial, and the paired contingency table. It deliberately excludes prompts and instruction contents.
 

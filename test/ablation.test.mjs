@@ -108,7 +108,7 @@ test('duration alone never makes a section helpful or harmful', () => {
   const trial = (variant, attempt, durationMs) => ({ task: 't', variant, attempt, passed: true, score: 1, durationMs, files: [], diff: { total: 0 }, usage: {} });
   const arm = (name, durationMs) => ({ name, section: name === 'full' ? null : { index: 1, title: 'Notes', lines: 3, bytes: 40 }, instructions: { bytes: name === 'full' ? 140 : 100 }, trials: [1, 2, 3].map((attempt) => trial(name, attempt, durationMs)) });
   const { effects } = analyzeAblation({ arms: [arm('full', 1000), arm('without-1', 400)], tasks: ['t'], provider: 'mock' });
-  assert.equal(effects[0].comparison.basis, 'duration');
+  assert.equal(effects[0].comparison.basis, null);
   assert.equal(effects[0].reading, 'no clear effect');
   assert.equal(effects[0].deltas.medianDurationMs, 600, 'the measurement is still reported');
 });
