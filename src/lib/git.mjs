@@ -257,11 +257,15 @@ export async function persistedGitCredentials(repository) {
     const [origin, rest = ''] = line.split('\t');
     found.push(`${rest.split(' ')[0]} (${origin})`);
   }
-  const includes = await git(['config', '--local', '--get-regexp', '^includeif\\.'], repository, { allowFailure: true });
-  for (const line of includes.stdout.split('\n').filter(Boolean)) {
-    const space = line.indexOf(' ');
-    const key = line.slice(0, space);
-    const file = path.resolve(repository, '.git', line.slice(space + 1));
+  // NUL-separated records ("key\nvalue"): an includeIf key names a path,
+  // and a path with a space would split a line-oriented record in the wrong
+  // place, hiding the credential.
+  const includes = await git(['config', '--local', '--null', '--get-regexp', '^includeif\\.'], repository, { allowFailure: true });
+  for (const record of nulSeparated(includes.stdout)) {
+    const newline = record.indexOf('\n');
+    if (newline === -1) continue;
+    const key = record.slice(0, newline);
+    const file = path.resolve(repository, '.git', record.slice(newline + 1));
     const text = await readFile(file, 'utf8').catch(() => '');
     if (/^\s*extraheader\s*=/im.test(text) && !found.some((entry) => entry.includes(file))) found.push(`a file included by ${key} sets an HTTP extraheader`);
   }

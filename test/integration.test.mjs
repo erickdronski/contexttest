@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import os from 'node:os';
@@ -282,7 +282,10 @@ test('inherited GIT_DIR and GIT_INDEX_FILE never redirect trials to the user rep
 // actions/checkout without `persist-credentials: false` stores the job token
 // in an included config file that applies to every worktree of the repository.
 async function repositoryWithCheckoutCredentials() {
-  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'contexttest-checkout-credentials-')));
+  // A space in the repository path, as in ~/Library/Application Support,
+  // must not hide the includeIf entry that carries the credential.
+  const root = path.join(await realpath(await mkdtemp(path.join(os.tmpdir(), 'contexttest-checkout-credentials-'))), 'my project');
+  await mkdir(root);
   const credentials = path.join(await mkdtemp(path.join(os.tmpdir(), 'contexttest-runner-temp-')), 'git-credentials.config');
   const token = Buffer.from('x-access-token:ghs_FAKEFAKEFAKEFAKEFAKEFAKE0123').toString('base64');
   await writeFile(credentials, `[http "https://github.com/"]\n\textraheader = AUTHORIZATION: basic ${token}\n`);
