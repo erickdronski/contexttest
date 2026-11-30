@@ -230,3 +230,27 @@ test('doctor fails a known agent whose --version does not work', { skip: process
   assert.equal(result.code, 1);
   assert.match(result.stdout, /× .*broken-codex +.*broken-codex --version exited with code 3/);
 });
+
+test('a report directory that cannot be written is refused before any agent runs', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async () => {
+  const root = await repository();
+  const configPath = path.join(root, 'contexttest.json');
+  const config = JSON.parse(await readFile(configPath, 'utf8'));
+  config.tasks[0].mock.command = [process.execPath, '-e', "require('fs').writeFileSync(require('path').join(process.env.MARKER_DIR, 'agent-ran'), '')"];
+  const markers = await mkdtemp(path.join(os.tmpdir(), 'contexttest-markers-'));
+  config.environment.set = { MARKER_DIR: markers };
+  await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`);
+  await exec('git', ['commit', '-qam', 'marker agent'], { cwd: root, env: gitEnv });
+  const readOnly = path.join(root, 'read-only');
+  const { chmod, mkdir, readdir } = await import('node:fs/promises');
+  await mkdir(readOnly);
+  await chmod(readOnly, 0o555);
+  try {
+    const result = await contexttest(root, 'run', '--report-dir', 'read-only');
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /Cannot write reports to .*read-only \(EACCES\)\. No trial was run/);
+    await assert.rejects(() => access(path.join(markers, 'agent-ran')), 'no agent ran');
+    assert.deepEqual(await readdir(path.join(root, '.contexttest', 'worktrees')), [], 'no empty run directory is left behind');
+  } finally {
+    await chmod(readOnly, 0o755);
+  }
+});

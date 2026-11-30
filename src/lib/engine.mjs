@@ -8,7 +8,7 @@ import { applyDeliveryBridge, applyVariant, assertGitRepository, createWorktree,
 import { validateConfig, variantAgents } from './config.mjs';
 import { renderHtmlReport } from './reporter.mjs';
 import { assessTreatmentDelivery, compareVariants, pairTrials, summarizeTrials } from './stats.mjs';
-import { ensureDir, environmentSecrets, isPathInside, redact, runProcess, safeEnvironment, seededShuffle, slug, stableStringify, timestampId, VERSION, writeJson } from './utils.mjs';
+import { ensureDir, environmentSecrets, exists, isPathInside, redact, runProcess, safeEnvironment, seededShuffle, slug, stableStringify, timestampId, VERSION, writeJson } from './utils.mjs';
 
 // Raised when the run was interrupted (Ctrl-C, SIGTERM, a cancelled CI job).
 // `exitCode` follows the shell convention: 128 plus the signal number.
@@ -170,11 +170,25 @@ export async function prepareRun({ config, root, taskFilter, reportDir }) {
   return {
     repository, runId, stateRoot, worktreeBase, worktreeRoot, artifactRoot, tasks, taskRefs, sharedStateExclusions, credentialWarnings,
     commit: resolvedCommits.length === 1 ? resolvedCommits[0] : null,
+    // Reports are written after every trial has run, so prove now that the
+    // report directory takes a file; otherwise a permission problem would be
+    // discovered only after paying for every agent run.
     async createDirectories() {
       await ensureSafeStateDirectory(stateRoot, repository);
       await ensureSafeStateDirectory(worktreeBase, repository);
       if (!reportDir) await ensureSafeStateDirectory(reportBase, repository);
-      await ensureDir(worktreeRoot); await ensureDir(artifactRoot);
+      const artifactExisted = await exists(artifactRoot);
+      await ensureDir(worktreeRoot);
+      try {
+        await ensureDir(artifactRoot);
+        const probe = path.join(artifactRoot, `.contexttest-write-check-${randomBytes(4).toString('hex')}`);
+        await writeFile(probe, '', { flag: 'wx' });
+        await rm(probe, { force: true });
+      } catch (error) {
+        await rmdir(worktreeRoot).catch(() => {});
+        if (!artifactExisted) await rmdir(artifactRoot).catch(() => {});
+        throw new Error(`Cannot write reports to ${artifactRoot} (${error.code ?? error.message}). No trial was run; choose a writable --report-dir.`);
+      }
     },
   };
 }
@@ -308,6 +322,7 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
   const infrastructureFailures = trialResults.filter((trial) => trial.infrastructureError);
   if (infrastructureFailures.length) {
     if (!keepWorktrees) await rm(run.worktreeRoot, { recursive: true, force: true }).catch(() => {});
+    if (!finished) await rmdir(run.artifactRoot).catch(() => {});
     const after = infrastructureFailures.filter((trial) => trial.failedAfterAgent);
     if (!after.length) throw new Error(`${infrastructureFailures.length} trial(s) failed before the agent could run. The experiment is invalid.\nFirst failure: ${infrastructureFailures[0].assertions[0].message}`);
     const before = infrastructureFailures.length - after.length;
