@@ -192,8 +192,9 @@ export function deliveryRecord(arm) {
   };
 }
 
-// Run every job in its own detached worktree. Any trial that fails before the
-// agent could run invalidates the whole experiment.
+// Run every job in its own detached worktree. Any trial that fails outside
+// the agent's own work (worktree, setup, agent start, or the assertion
+// harness) invalidates the whole experiment.
 export async function executeTrials({ config, root, run, jobs, keepWorktrees = false, onEvent = () => {} }) {
   const instructionFile = config.instructionFile ?? 'AGENTS.md';
   const trialResults = await pool(jobs, config.trials?.concurrency ?? 1, async (job, jobIndex) => {
@@ -202,6 +203,9 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
     const worktree = path.join(run.worktreeRoot, id);
     onEvent({ type: 'trial:start', ...job, index: jobIndex + 1, total: jobs.length });
     let created = false;
+    // How far the trial got, so a failure is reported as happening before
+    // the agent ran or after it, while its work was being checked.
+    let agentRan = false;
     try {
       await createWorktree({ repository: run.repository, destination: worktree, ref: job.task.ref ?? config.baseRef ?? 'HEAD' });
       created = true;
@@ -216,6 +220,7 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
       const durationMs = Date.now() - started;
       const startFailure = agentStartFailure(arm.agent, agentResult);
       if (startFailure) throw new Error(startFailure);
+      agentRan = true;
       const evaluation = await evaluateAssertions({ assertions: job.task.assertions, worktree, agentResult, environment: config.environment, baseline });
       // An agent that commits, resets, or checks out moves HEAD. Its changes
       // are still measured against the baseline; the record says it happened.
@@ -232,7 +237,7 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
       onEvent({ type: 'trial:complete', trial, index: jobIndex + 1, total: jobs.length });
       return trial;
     } catch (error) {
-      const trial = { id, task: job.task.name, variant: arm.name, attempt: job.attempt, passed: false, score: 0, durationMs: 0, infrastructureError: true, assertions: [{ type: 'infrastructure', pass: false, message: error.message }], files: [], diff: { additions: 0, deletions: 0, total: 0 }, usage: {}, exitCode: 1, timedOut: false, stdout: '', stderr: error.stack ?? error.message };
+      const trial = { id, task: job.task.name, variant: arm.name, attempt: job.attempt, passed: false, score: 0, durationMs: 0, infrastructureError: true, failedAfterAgent: agentRan, assertions: [{ type: 'infrastructure', pass: false, message: error.message }], files: [], diff: { additions: 0, deletions: 0, total: 0 }, usage: {}, exitCode: 1, timedOut: false, stdout: '', stderr: error.stack ?? error.message };
       onEvent({ type: 'trial:error', trial, index: jobIndex + 1, total: jobs.length });
       return trial;
     } finally {
@@ -242,8 +247,10 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
   const infrastructureFailures = trialResults.filter((trial) => trial.infrastructureError);
   if (infrastructureFailures.length) {
     if (!keepWorktrees) await rm(run.worktreeRoot, { recursive: true, force: true }).catch(() => {});
-    const first = infrastructureFailures[0].assertions[0].message;
-    throw new Error(`${infrastructureFailures.length} trial(s) failed before the agent could run. The experiment is invalid.\nFirst failure: ${first}`);
+    const after = infrastructureFailures.filter((trial) => trial.failedAfterAgent);
+    if (!after.length) throw new Error(`${infrastructureFailures.length} trial(s) failed before the agent could run. The experiment is invalid.\nFirst failure: ${infrastructureFailures[0].assertions[0].message}`);
+    const before = infrastructureFailures.length - after.length;
+    throw new Error(`${infrastructureFailures.length} trial(s) could not be scored${before ? ` (${before} before the agent could run, ${after.length} after it ran)` : ''}: ContextTest failed while measuring or checking the agent's work, so the outcome says nothing about the agent. The experiment is invalid.\nFirst failure after the agent ran: ${after[0].assertions[0].message}`);
   }
   return trialResults;
 }

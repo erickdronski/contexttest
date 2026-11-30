@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import os from 'node:os';
@@ -83,4 +83,23 @@ test('file assertions do not follow symlinks outside the worktree', { skip: proc
   });
   assert.equal(evaluation.results[1].pass, false);
   assert.equal(evaluation.results[2].pass, false);
+});
+
+test('fileContains on a directory fails that assertion instead of crashing the trial', async () => {
+  const root = await fixture();
+  await mkdir(path.join(root, 'folder'));
+  const evaluation = await evaluateAssertions({
+    worktree: root, agentResult: { code: 0, stdout: '', stderr: '' }, environment: { inherit: false },
+    assertions: [{ type: 'fileContains', path: 'folder', value: 'needle' }],
+  });
+  assert.equal(evaluation.results[1].pass, false);
+  assert.equal(evaluation.results[1].message, 'folder is not a regular file.');
+});
+
+test('an assertion command that cannot start is a harness failure, not a failed check', async () => {
+  const root = await fixture();
+  await assert.rejects(() => evaluateAssertions({
+    worktree: root, agentResult: { code: 0, stdout: '', stderr: '' }, environment: { inherit: false },
+    assertions: [{ type: 'command', command: ['contexttest-definitely-missing-check'] }],
+  }), /Assertion command contexttest-definitely-missing-check could not start: ENOENT/);
 });

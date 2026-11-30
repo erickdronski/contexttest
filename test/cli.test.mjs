@@ -135,3 +135,14 @@ test('agents that crash in both arms produce a tie and exit 0, whatever their du
   assert.ok(report.variants[1].summary.medianDurationMs > 2 * report.variants[0].summary.medianDurationMs, 'the arms differ in duration');
   assert.deepEqual([report.comparison.winner, report.comparison.basis], ['tie', null]);
 });
+
+test('doctor fails when an assertion command is not installed', async () => {
+  const root = await repository();
+  const configPath = path.join(root, 'contexttest.json');
+  const config = JSON.parse(await readFile(configPath, 'utf8'));
+  config.tasks[0].assertions.push({ type: 'command', command: ['contexttest-definitely-missing-check'] });
+  await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`);
+  const result = await contexttest(root, 'doctor');
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /× assertion:contexttest-definitely-missing-check +not found on PATH/);
+});

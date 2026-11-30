@@ -1,4 +1,4 @@
-import { readFile, realpath } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { changedFiles, diffStats } from './git.mjs';
 import { matchesAny } from './glob.mjs';
@@ -28,6 +28,9 @@ export async function evaluateAssertions({ assertions = [], worktree, agentResul
         const env = safeEnvironment(environment);
         const secrets = environmentSecrets(environment, { ...process.env, ...env });
         const execution = await runProcess(executable, args, { cwd: worktree, env, timeoutMs: (assertion.timeoutMinutes ?? 10) * 60_000 });
+        // A check that cannot start says nothing about the agent's work. It
+        // invalidates the experiment instead of scoring a failure.
+        if (execution.spawnError) throw new Error(`Assertion command ${executable} could not start: ${execution.spawnError}. Check that it is installed and on PATH.`);
         const passed = execution.code === (assertion.exitCode ?? 0) && !execution.timedOut;
         const label = assertion.label || executable;
         const outcome = execution.timedOut ? 'timed out' : passed ? 'passed' : `exited ${execution.code}`;
@@ -57,8 +60,9 @@ export async function evaluateAssertions({ assertions = [], worktree, agentResul
       }
       case 'fileContains': {
         const target = path.resolve(worktree, assertion.path);
-        let content = '';
-        if (isPathInside(worktree, target) && await exists(target) && await resolvesInside(worktree, target)) content = await readFile(target, 'utf8');
+        const readable = isPathInside(worktree, target) && await exists(target) && await resolvesInside(worktree, target);
+        if (readable && !(await stat(target)).isFile()) { results.push(result(assertion.type, false, `${assertion.path} is not a regular file.`)); break; }
+        const content = readable ? await readFile(target, 'utf8') : '';
         const pass = content.includes(assertion.value);
         results.push(result(assertion.type, pass, pass ? `${assertion.path} contains the expected text.` : `${assertion.path} does not contain the expected text.`)); break;
       }

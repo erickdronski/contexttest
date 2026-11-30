@@ -186,8 +186,15 @@ async function doctor(flags) {
       checks.push({ name: `variant:${variant.name}`, pass, detail: pass ? variant.source : `${variant.source} not found` });
     }
     for (const command of loaded.config.setup?.commands ?? []) {
-      const executable = await findExecutable(command[0]);
+      const executable = await findExecutable(command[0], process.env, repository ?? loaded.root);
       checks.push({ name: `setup:${command[0]}`, pass: Boolean(executable), detail: executable ?? 'not found on PATH' });
+    }
+    // Assertion commands run in the trial worktree; one that cannot start
+    // would invalidate every trial after the agent has already been paid for.
+    const assertionCommands = new Set(loaded.config.tasks.flatMap((task) => (task.assertions ?? []).filter((assertion) => assertion.type === 'command').map((assertion) => assertion.command[0])));
+    for (const command of assertionCommands) {
+      const executable = await findExecutable(command, process.env, repository ?? loaded.root);
+      checks.push({ name: `assertion:${command}`, pass: Boolean(executable), detail: executable ?? 'not found on PATH' });
     }
   }
   const executables = new Set(agents.filter((agent) => agent.provider !== 'mock').map((agent) => agent.provider === 'command' ? agent.command[0] : agent.executable ?? agent.provider));

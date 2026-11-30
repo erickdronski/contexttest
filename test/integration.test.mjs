@@ -198,3 +198,19 @@ test('trial duration is the agent time and excludes slow assertions', async () =
     assert.ok(trial.durationMs < 800, `trial duration ${trial.durationMs}ms includes the assertion`);
   }
 });
+
+test('a missing assertion executable invalidates the experiment and says it happened after the agent ran', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'contexttest-missing-check-'));
+  await git(root, 'init');
+  await writeFile(path.join(root, 'seed.txt'), 'seed\n');
+  await git(root, 'add', '.');
+  await git(root, 'commit', '-m', 'fixture');
+  const config = {
+    version: 1, project: 'missing-check', agent: { provider: 'mock', timeoutMinutes: 1 }, trials: { attempts: 1 },
+    variants: [{ name: 'without', disabled: true }, { name: 'with', content: 'Rules\n' }],
+    tasks: [{ name: 'task', prompt: 'do it', mock: { command: [process.execPath, '-e', ''] }, assertions: [{ type: 'command', command: ['contexttest-definitely-missing-check'] }] }],
+  };
+  await assert.rejects(() => runExperiment({ config, root }), /2 trial\(s\) could not be scored: ContextTest failed while measuring or checking the agent's work[\s\S]*First failure after the agent ran: Assertion command contexttest-definitely-missing-check could not start/);
+  const listed = await exec('git', ['worktree', 'list', '--porcelain'], { cwd: root });
+  assert.equal(listed.stdout.split('\n').filter((line) => line.startsWith('worktree ')).length, 1);
+});
