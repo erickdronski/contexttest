@@ -30,6 +30,13 @@ jobs:
       - run: npm run demo:aggregate
         if: matrix.node == 20
       - run: npm run smoke:install
+      - name: Smoke-test from inside an unrelated project
+        if: matrix.node == 20
+        run: |
+          mkdir -p "$RUNNER_TEMP/unrelated/tmp"
+          echo '{"name":"unrelated-project","private":true}' > "$RUNNER_TEMP/unrelated/package.json"
+          TMPDIR="$RUNNER_TEMP/unrelated/tmp" npm run smoke:install
+          test "$(cat "$RUNNER_TEMP/unrelated/package.json")" = '{"name":"unrelated-project","private":true}'
       - uses: actions/upload-artifact@v7
         if: matrix.node == 20
         with:
