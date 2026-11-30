@@ -264,7 +264,9 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
     // the agent ran or after it, while its work was being checked.
     let agentRan = false;
     try {
-      await createWorktree({ repository: run.repository, destination: worktree, ref: job.task.ref ?? config.baseRef ?? 'HEAD' });
+      // The commit the task resolved to when the run started, so a branch
+      // that moves during the run cannot change what later trials start from.
+      await createWorktree({ repository: run.repository, destination: worktree, ref: run.taskRefs[job.task.name] });
       created = true;
       await applyVariant({ root, worktree, instructionFile, variant: bridgedVariant(arm) });
       const bridge = arm.delivery.method === 'bridged' ? await applyDeliveryBridge({ worktree, bridge: arm.delivery.bridge, importLine: CLAUDE_BRIDGE_IMPORT, target: instructionFile }) : null;

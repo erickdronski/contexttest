@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/promises';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
@@ -46,6 +47,31 @@ test('runs a complete paired experiment and keeps instruction changes out of met
   assert.equal(report.experiment.configDigest.length, 64);
   assert.equal(report.taskRefs.change, report.commit);
   assert.equal(report.taskResults[0].name, 'change');
+});
+
+test('every trial starts from the commit its task resolved to when the run started', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'contexttest-moving-head-'));
+  await git(root, 'init');
+  await writeFile(path.join(root, 'agent.mjs'), "import { writeFileSync } from 'node:fs';\nwriteFileSync('value.txt', 'wrong\\n');\n");
+  await git(root, 'add', '.');
+  await git(root, 'commit', '-m', 'fixture');
+  const started = (await exec('git', ['rev-parse', 'HEAD'], { cwd: root })).stdout.trim();
+  const config = {
+    version: 1, project: 'moving-head', agent: { provider: 'mock', timeoutMinutes: 1 }, trials: { attempts: 2, concurrency: 1 },
+    variants: [{ name: 'without', disabled: true }, { name: 'with', content: 'Rules\n' }],
+    tasks: [{ name: 'change', prompt: 'change the value', mock: { command: [process.execPath, 'agent.mjs'] }, assertions: [{ type: 'fileContains', path: 'value.txt', value: 'expected' }] }],
+  };
+  // After the first trial, a commit on the branch makes the agent succeed.
+  let moved = false;
+  const onEvent = (event) => {
+    if (event.type !== 'trial:complete' || moved) return;
+    moved = true;
+    writeFileSync(path.join(root, 'agent.mjs'), "import { writeFileSync } from 'node:fs';\nwriteFileSync('value.txt', 'expected\\n');\n");
+    execFileSync('git', ['commit', '-qam', 'move the branch'], { cwd: root, env: { ...process.env, GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com' } });
+  };
+  const report = await runExperiment({ config, root, onEvent });
+  assert.equal(report.taskRefs.change, started);
+  assert.deepEqual(report.variants.map((variant) => variant.trials.map((trial) => trial.passed)), [[false, false], [false, false]], 'no trial ran the code committed after the run started');
 });
 
 test('rejects invalid programmatic configurations before creating worktrees', async () => {
