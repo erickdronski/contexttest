@@ -8,8 +8,8 @@ import { agentEnvironment, deliveryFor, deliveryWarning, ISOLATION_ENV, ISOLATIO
 import { assertGitRepository, currentCommit, hasCommits, pathExistsAtRef, persistedGitCredentials } from './lib/git.mjs';
 import { planAblation, runAblation } from './lib/ablation.mjs';
 import { aggregateReports, loadReports, writeAggregate } from './lib/aggregate.mjs';
-import { renderAblationPlan, renderAblationTerminal, renderAggregateTerminal, renderReport, renderTerminalReport, reportKind } from './lib/reporter.mjs';
-import { describeFileError, exists, findExecutable, isPathInside, parseArgs, readJson, runProcess, stableStringify, VERSION, withoutRepositoryGitVariables, writeJson } from './lib/utils.mjs';
+import { progressReporter, renderAblationPlan, renderAblationTerminal, renderAggregateTerminal, renderReport, renderTerminalReport, reportKind } from './lib/reporter.mjs';
+import { describeFileError, exists, findExecutable, isPathInside, parseArgs, parseInteger, readJson, runProcess, stableStringify, VERSION, withoutRepositoryGitVariables, writeJson } from './lib/utils.mjs';
 
 // Every command, its flags, and the help text built from them. Parsing is
 // strict: an unknown or misspelled flag stops the command instead of being
@@ -121,8 +121,7 @@ function valueFlag(flags, name) {
 function integerFlag(flags, name) {
   const value = valueFlag(flags, name);
   if (value === undefined) return undefined;
-  if (!/^-?\d+$/.test(value)) throw new Error(`--${name} must be an integer.`);
-  return Number(value);
+  return parseInteger(value, `--${name}`);
 }
 
 function warn(message) { process.stderr.write(`ContextTest: warning: ${message}\n`); }
@@ -181,20 +180,8 @@ async function run(flags) {
 }
 
 function progress(flags) {
-  let completed = 0;
-  return (event) => {
-    if (flags.json) return;
-    if (event.type === 'experiment:start' || event.type === 'ablation:start') log(`\nRunning ${event.jobs} trials in isolated worktrees${event.order === 'seeded' ? ` (seeded order, seed ${event.seed})` : ''}…`);
-    if (event.type === 'trial:complete' || event.type === 'trial:error') {
-      completed += 1;
-      const trial = event.trial;
-      // A failing trial names its first failed check, so a broken harness is
-      // visible in the first lines instead of only in the final report.
-      const failed = trial.assertions?.find((item) => !item.pass);
-      const status = trial.passed ? 'PASS' : event.type === 'trial:error' ? `ERROR  ${failed?.message.split('\n')[0] ?? ''}` : `FAIL  ${failed?.message ?? ''}`;
-      log(`[${completed}/${event.total}] ${trial.variant} / ${trial.task} / ${trial.attempt}  ${status}`.trimEnd());
-    }
-  };
+  const report = progressReporter(log);
+  return (event) => { if (!flags.json) report(event); };
 }
 
 async function ablate(flags) {

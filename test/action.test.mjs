@@ -62,3 +62,16 @@ test('an empty report-dir input falls back to the default report directory', asy
   assert.equal(result.code, 0, result.stderr);
   assert.ok(result.outputs['report-json'].startsWith(path.join(root, '.contexttest', 'reports') + path.sep), result.outputs['report-json']);
 });
+
+test('the Action rejects non-decimal numbers and prints progress and the result to the job log', async () => {
+  const root = await repository();
+  const hex = await runAction(root, { config: 'experiment.json', seed: '0x10' });
+  assert.equal(hex.code, 1);
+  assert.match(hex.stderr, /::error::The seed input must be an integer\./);
+  const fraction = await runAction(root, { config: 'experiment.json', attempts: '2.5' });
+  assert.match(fraction.stderr, /::error::The attempts input must be an integer\./);
+  const run = await runAction(root, { config: 'experiment.json', attempts: '1' });
+  assert.equal(run.code, 0, run.stderr);
+  assert.match(run.stdout, /Running 2 trials in isolated worktrees…\n\[1\/2\] [\s\S]*\[2\/2\]/);
+  assert.match(run.stdout, /CONTEXTTEST \/ EXPERIMENT RESULT[\s\S]*VERDICT {2}WITH/);
+});

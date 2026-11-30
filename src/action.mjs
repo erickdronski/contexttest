@@ -2,8 +2,8 @@ import { appendFile } from 'node:fs/promises';
 import { configWarnings, loadConfig } from './lib/config.mjs';
 import { runExperiment } from './lib/engine.mjs';
 import { withInterrupts } from './lib/interrupt.mjs';
-import { agentLabel } from './lib/reporter.mjs';
-import { formatDuration, formatMoney } from './lib/utils.mjs';
+import { agentLabel, progressReporter, renderTerminalReport } from './lib/reporter.mjs';
+import { formatDuration, formatMoney, parseInteger } from './lib/utils.mjs';
 
 // The runner exports each input as INPUT_<NAME> with spaces turned into
 // underscores and everything else, hyphens included, kept: `report-dir`
@@ -27,9 +27,11 @@ const cell = (value) => String(value).replaceAll('|', '\\|');
 async function main() {
   const loaded = await loadConfig(process.cwd(), input('config'));
   for (const message of configWarnings(loaded.config)) process.stderr.write(`::warning::${escapeCommand(message)}\n`);
-  if (input('attempts')) loaded.config.trials = { ...loaded.config.trials, attempts: Number(input('attempts')) };
-  if (input('seed')) loaded.config.trials = { ...loaded.config.trials, seed: Number(input('seed')) };
-  const report = await withInterrupts((signal) => runExperiment({ ...loaded, taskFilter: input('task') || undefined, reportDir: input('report-dir') || undefined, signal }));
+  if (input('attempts')) loaded.config.trials = { ...loaded.config.trials, attempts: parseInteger(input('attempts'), 'The attempts input') };
+  if (input('seed')) loaded.config.trials = { ...loaded.config.trials, seed: parseInteger(input('seed'), 'The seed input') };
+  const log = (line) => process.stdout.write(`${line}\n`);
+  const report = await withInterrupts((signal) => runExperiment({ ...loaded, taskFilter: input('task') || undefined, reportDir: input('report-dir') || undefined, signal, onEvent: progressReporter(log) }));
+  log(renderTerminalReport(report, { color: false }));
   await output('winner', report.comparison.winner);
   await output('report-json', report.artifacts.json);
   await output('report-html', report.artifacts.html);

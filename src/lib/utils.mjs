@@ -246,6 +246,14 @@ export function parseArgs(argv, spec = null) {
   return { positional, flags };
 }
 
+// Decimal integers only: Number('0x10') is 16 and Number('') is 0, neither of
+// which a user typing a count or a seed means.
+export function parseInteger(value, label) {
+  const text = String(value).trim();
+  if (!/^-?\d+$/.test(text)) throw new Error(`${label} must be an integer.`);
+  return Number(text);
+}
+
 export function relativeTo(base, target) {
   const relative = path.relative(base, target);
   return relative || '.';

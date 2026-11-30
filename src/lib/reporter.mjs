@@ -86,6 +86,23 @@ function taskLines(report, color) {
   ];
 }
 
+// One line per event while trials run. A failing trial names its first
+// failed check, so a broken harness is visible in the first lines instead of
+// only in the final report.
+export function progressReporter(write) {
+  let completed = 0;
+  return (event) => {
+    if (event.type === 'experiment:start' || event.type === 'ablation:start') write(`\nRunning ${event.jobs} trials in isolated worktrees${event.order === 'seeded' ? ` (seeded order, seed ${event.seed})` : ''}…`);
+    if (event.type === 'trial:complete' || event.type === 'trial:error') {
+      completed += 1;
+      const trial = event.trial;
+      const failed = trial.assertions?.find((item) => !item.pass);
+      const status = trial.passed ? 'PASS' : event.type === 'trial:error' ? `ERROR  ${failed?.message.split('\n')[0] ?? ''}` : `FAIL  ${failed?.message ?? ''}`;
+      write(`[${completed}/${event.total}] ${trial.variant} / ${trial.task} / ${trial.attempt}  ${status}`.trimEnd());
+    }
+  };
+}
+
 // Every report kind is one standalone file with the same stylesheet and no
 // external requests.
 function page(title, body) {
