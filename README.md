@@ -446,7 +446,7 @@ Coding-agent behavior is stochastic. One run is a story, not a measurement.
 
 The verdict is a practical leader, not a universal truth. It considers a material task-success difference (10 percentage points or more), then assertion adherence (5 points or more); otherwise the arms are tied. Duration, diff size, tokens, and cost are shown as measurements, never verdicts, because a median over a few runs is too noisy to judge on. The report also breaks results down by task so an aggregate win cannot quietly hide a task-specific regression. Tasks should represent real repository work, assertions should be deterministic, and conclusions should be replicated across repositories or task families.
 
-The JSON report records resolved task commits, a configuration digest, runtime metadata, setup count, every trial, and the paired contingency table. It deliberately excludes prompts and instruction contents.
+The JSON report records resolved task commits, a configuration digest, runtime metadata, setup count, every trial, and the paired contingency table. It deliberately excludes prompts and instruction contents. [`schema/report.schema.json`](schema/report.schema.json) describes every field of the three report kinds.
 
 ## Experimental limits
 

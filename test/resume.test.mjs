@@ -10,6 +10,7 @@ import { runAblation } from '../src/lib/ablation.mjs';
 import { InterruptedError, runExperiment } from '../src/lib/engine.mjs';
 import { renderTerminalReport } from '../src/lib/reporter.mjs';
 import { keptTrials, readJournal, resumeCommand } from '../src/lib/resume.mjs';
+import { assertMatchesReportSchema } from './support/report-schema.mjs';
 
 const exec = promisify(execFile);
 const cli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/cli.mjs');
@@ -92,6 +93,7 @@ test('an interrupted run resumes to the numbers an uninterrupted run gives, reru
   assert.deepEqual(events.filter((event) => event.type === 'trial:start').map((event) => `${event.variant.name}-${event.attempt}`), ['with-2', 'without-2', 'without-3', 'with-3', 'with-4', 'without-4']);
   assert.deepEqual(outcome(resumed), outcome(uninterrupted));
   assert.equal(resumed.comparison.paired.pairs, 4);
+  assertMatchesReportSchema(resumed);
   assert.deepEqual((await readdir(reportDir)).sort(), ['report.html', 'report.json'], 'the journal and resume state are removed once the report exists');
   const listed = await exec('git', ['worktree', 'list', '--porcelain'], { cwd: root });
   assert.equal(listed.stdout.split('\n').filter((line) => line.startsWith('worktree ')).length, 1);
@@ -182,6 +184,7 @@ test('an interrupted ablation resumes to the same effects as an uninterrupted on
   assert.match(error.message, /Resume with: contexttest ablate --resume /);
   const resumed = await runAblation({ config: ablationConfig, root, resume: runId });
   assert.equal(resumed.experiment.resumedTrials, 3, 'the first block (three arms) is kept');
+  assertMatchesReportSchema(resumed);
   const effects = (report) => report.effects.map((effect) => ({ section: effect.section.title, reading: effect.reading, passRate: effect.deltas.passRate, pValue: effect.comparison.pValue, adjusted: effect.adjustedPValue }));
   assert.deepEqual(effects(resumed), effects(uninterrupted));
   assert.deepEqual(resumed.arms.map((arm) => arm.trials.map((trial) => trial.passed)), uninterrupted.arms.map((arm) => arm.trials.map((trial) => trial.passed)));

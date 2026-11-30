@@ -1,0 +1,530 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/erickdronski/contexttest/main/schema/report.schema.json",
+  "title": "ContextTest report",
+  "description": "The report.json that contexttest run (and the GitHub Action), contexttest ablate, and contexttest aggregate write, at schemaVersion 1. A report without kind is an experiment report from ContextTest 0.2.x. Fields can be added within a schema version, so consumers should ignore fields they do not know; this schema allows them. Numbers that cannot be computed (a median of no values, a cost the agent did not report) are null.",
+  "type": "object",
+  "required": ["schemaVersion"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "kind": { "enum": ["experiment", "ablation", "aggregate"] }
+  },
+  "allOf": [
+    { "if": { "required": ["kind"], "properties": { "kind": { "const": "ablation" } } }, "then": { "$ref": "#/$defs/ablationReport" } },
+    { "if": { "required": ["kind"], "properties": { "kind": { "const": "aggregate" } } }, "then": { "$ref": "#/$defs/aggregateReport" } },
+    { "if": { "anyOf": [{ "not": { "required": ["kind"], "properties": { "kind": true } } }, { "required": ["kind"], "properties": { "kind": { "const": "experiment" } } }] }, "then": { "$ref": "#/$defs/experimentReport" } }
+  ],
+  "$defs": {
+    "nullableNumber": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+    "nullableString": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+    "count": { "type": "integer", "minimum": 0 },
+    "fraction": { "type": "number", "minimum": 0, "maximum": 1 },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "taskRefs": {
+      "description": "The commit each task started from, by task name.",
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "runtime": {
+      "type": "object",
+      "properties": {
+        "node": { "type": "string" },
+        "platform": { "type": "string" },
+        "arch": { "type": "string" },
+        "agents": {
+          "description": "Each distinct agent and the first line of its --version output (Codex and Claude Code only; custom commands are never probed).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["provider", "executable"],
+            "properties": {
+              "provider": { "type": "string" },
+              "executable": { "type": "string" },
+              "version": { "$ref": "#/$defs/nullableString" }
+            }
+          }
+        }
+      }
+    },
+    "agent": {
+      "description": "An arm's agent. The digest covers every setting, so two arms are the same agent only when their digests match.",
+      "type": "object",
+      "required": ["provider"],
+      "properties": {
+        "provider": { "enum": ["codex", "claude", "command", "mock", "mixed"], "description": "mixed: a pooled arm whose source runs used different agents." },
+        "model": { "$ref": "#/$defs/nullableString" },
+        "isolate": { "type": "boolean" },
+        "digest": { "$ref": "#/$defs/nullableString" }
+      }
+    },
+    "delivery": {
+      "description": "How the instruction file reaches the agent: native (the agent loads it), bridged (a CLAUDE.md import), or unverified (ContextTest cannot know).",
+      "type": "object",
+      "required": ["file", "method"],
+      "properties": {
+        "file": { "type": "string" },
+        "method": { "enum": ["native", "bridged", "unverified", "unknown"] },
+        "bridgedVia": { "$ref": "#/$defs/nullableString" },
+        "emptyTargetForDisabledArm": { "const": true }
+      }
+    },
+    "invocation": {
+      "description": "The exact command line an arm ran, with [PROMPT] and [WORKTREE] placeholders and redaction applied, and the variables ContextTest added for isolation. Null for the mock provider.",
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["command", "args"],
+          "properties": {
+            "command": { "type": "string" },
+            "args": { "type": "array", "items": { "type": "string" } },
+            "env": { "type": "object", "additionalProperties": { "type": "string" } }
+          }
+        }
+      ]
+    },
+    "summary": {
+      "type": "object",
+      "required": ["attempts", "successes", "passRate"],
+      "properties": {
+        "attempts": { "$ref": "#/$defs/count" },
+        "successes": { "$ref": "#/$defs/count" },
+        "passRate": { "$ref": "#/$defs/fraction" },
+        "passRateInterval": { "description": "Wilson 95% interval for passRate.", "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/fraction" } },
+        "medianDurationMs": { "$ref": "#/$defs/nullableNumber" },
+        "medianCostUsd": { "$ref": "#/$defs/nullableNumber" },
+        "medianDiffLines": { "$ref": "#/$defs/nullableNumber" },
+        "medianChangedFiles": { "$ref": "#/$defs/nullableNumber" },
+        "meanAssertionScore": { "anyOf": [{ "$ref": "#/$defs/fraction" }, { "type": "null" }] },
+        "medianInputTokens": { "$ref": "#/$defs/nullableNumber" },
+        "medianOutputTokens": { "$ref": "#/$defs/nullableNumber" }
+      }
+    },
+    "paired": {
+      "description": "The paired 2x2 table: leftWins is baseline passed while candidate failed, rightWins the reverse; pValue is the two-sided exact paired test.",
+      "type": "object",
+      "required": ["pairs", "leftWins", "rightWins", "pValue"],
+      "properties": {
+        "pairs": { "$ref": "#/$defs/count" },
+        "leftWins": { "$ref": "#/$defs/count" },
+        "rightWins": { "$ref": "#/$defs/count" },
+        "bothPass": { "$ref": "#/$defs/count" },
+        "bothFail": { "$ref": "#/$defs/count" },
+        "discordant": { "$ref": "#/$defs/count" },
+        "pValue": { "$ref": "#/$defs/fraction" }
+      }
+    },
+    "deliveryCheck": {
+      "description": "The passive treatment-delivery check from token usage.",
+      "type": "object",
+      "required": ["status", "reason"],
+      "properties": {
+        "status": { "enum": ["consistent", "unknown", "doubtful"] },
+        "reason": { "type": "string" },
+        "basis": { "enum": ["request", "trial"] },
+        "instructionBytes": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
+        "expectedTokens": { "$ref": "#/$defs/nullableNumber" },
+        "observedTokens": { "$ref": "#/$defs/nullableNumber" },
+        "ratio": { "$ref": "#/$defs/nullableNumber" },
+        "spreadTokens": { "$ref": "#/$defs/nullableNumber" }
+      }
+    },
+    "comparison": {
+      "description": "The verdict and its evidence. winner comes from a task-success difference of at least 10 percentage points, else an assertion-adherence difference of at least 5 points; otherwise tie.",
+      "type": "object",
+      "required": ["winner", "reason", "signal"],
+      "properties": {
+        "winner": { "enum": ["candidate", "baseline", "tie"] },
+        "basis": { "enum": ["success", "adherence", "duration", null], "description": "duration appears only in reports from ContextTest 0.3.2 and earlier, which could decide a verdict on median duration." },
+        "reason": { "type": "string" },
+        "passRateDelta": { "type": "number" },
+        "assertionScoreDelta": { "type": "number" },
+        "signal": { "enum": ["anecdotal", "early", "directional", "convincing", "strong", "doubtful"] },
+        "minimumAttempts": { "$ref": "#/$defs/count" },
+        "paired": { "anyOf": [{ "$ref": "#/$defs/paired" }, { "type": "null" }] },
+        "pValue": { "anyOf": [{ "$ref": "#/$defs/fraction" }, { "type": "null" }] },
+        "statisticallySignificant": { "type": "boolean" },
+        "treatmentDelivery": { "enum": ["consistent", "unknown", "doubtful"] },
+        "deliveryCheck": { "$ref": "#/$defs/deliveryCheck" }
+      }
+    },
+    "assertionResult": {
+      "type": "object",
+      "required": ["type", "pass", "message"],
+      "properties": {
+        "type": { "type": "string", "description": "An assertion type from the configuration, or agentExitCode (the implicit first check) or worktreeIntact." },
+        "pass": { "type": "boolean" },
+        "message": { "type": "string" },
+        "actual": {},
+        "expected": {},
+        "signal": { "type": "string" },
+        "durationMs": { "type": "number", "minimum": 0 },
+        "timedOut": { "type": "boolean" },
+        "stdout": { "type": "string" },
+        "stderr": { "type": "string" },
+        "violations": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "usage": {
+      "description": "Token and cost usage as the agent reported it; zero or null when it reports none.",
+      "type": "object",
+      "properties": {
+        "inputTokens": { "type": "number" },
+        "cachedInputTokens": { "type": "number" },
+        "outputTokens": { "type": "number" },
+        "costUsd": { "$ref": "#/$defs/nullableNumber" },
+        "totalInputTokens": { "type": "number" },
+        "requests": { "anyOf": [{ "$ref": "#/$defs/count" }, { "type": "null" }] }
+      }
+    },
+    "diff": {
+      "type": "object",
+      "properties": {
+        "additions": { "$ref": "#/$defs/count" },
+        "deletions": { "$ref": "#/$defs/count" },
+        "total": { "$ref": "#/$defs/count" }
+      }
+    },
+    "trial": {
+      "description": "One trial: a task and attempt run by one arm.",
+      "type": "object",
+      "required": ["task", "variant", "attempt", "passed"],
+      "properties": {
+        "id": { "type": "string" },
+        "task": { "type": "string", "minLength": 1 },
+        "variant": { "type": "string", "minLength": 1 },
+        "attempt": { "type": "integer", "minimum": 1 },
+        "passed": { "type": "boolean" },
+        "score": { "$ref": "#/$defs/fraction" },
+        "durationMs": { "type": "number", "minimum": 0, "description": "The agent's own wall-clock time; reports before this release include assertion time." },
+        "assertions": { "type": "array", "items": { "$ref": "#/$defs/assertionResult" } },
+        "files": { "type": "array", "items": { "type": "string" } },
+        "diff": { "$ref": "#/$defs/diff" },
+        "usage": { "$ref": "#/$defs/usage" },
+        "exitCode": { "type": "integer" },
+        "timedOut": { "type": "boolean" },
+        "signal": { "type": "string" },
+        "stdout": { "type": "string" },
+        "stderr": { "type": "string" },
+        "bridge": { "enum": ["created", "appended", "already-imported", "symlinked"] },
+        "headMoved": { "const": true, "description": "The agent committed, reset, or checked out; changes are still measured from the trial's baseline commit." },
+        "sharedStateChanges": { "type": "array", "items": { "type": "string" }, "description": "State outside the worktree that the agent changed (refs, local configuration, hook files, the main checkout)." }
+      }
+    },
+    "pooledTrial": {
+      "description": "A compact trial in an aggregate: enough to recompute every number. attempt is renumbered so pairs never cross source runs.",
+      "type": "object",
+      "required": ["source", "task", "variant", "attempt", "passed"],
+      "properties": {
+        "source": { "type": "string" },
+        "task": { "type": "string", "minLength": 1 },
+        "variant": { "type": "string", "minLength": 1 },
+        "attempt": { "type": "integer", "minimum": 1 },
+        "sourceAttempt": { "type": "integer", "minimum": 1 },
+        "passed": { "type": "boolean" },
+        "score": { "$ref": "#/$defs/fraction" },
+        "durationMs": { "type": "number", "minimum": 0 },
+        "files": { "type": "array", "items": { "type": "string" } },
+        "diff": { "$ref": "#/$defs/diff" },
+        "usage": { "$ref": "#/$defs/usage" }
+      }
+    },
+    "instructions": {
+      "description": "What an arm's instruction file contained, without the text: its mode, size, and SHA-256 digest (null when the arm has no file).",
+      "type": "object",
+      "required": ["bytes"],
+      "properties": {
+        "mode": { "enum": ["disabled", "content", "source"] },
+        "source": { "type": "string" },
+        "bytes": { "$ref": "#/$defs/count" },
+        "digest": { "anyOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }] }
+      }
+    },
+    "variant": {
+      "type": "object",
+      "required": ["name", "trials", "summary"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "agent": { "$ref": "#/$defs/agent" },
+        "instructions": { "$ref": "#/$defs/instructions" },
+        "delivery": { "$ref": "#/$defs/delivery" },
+        "invocation": { "$ref": "#/$defs/invocation" },
+        "trials": { "type": "array", "items": { "$ref": "#/$defs/trial" } },
+        "summary": { "$ref": "#/$defs/summary" }
+      }
+    },
+    "taskResult": {
+      "type": "object",
+      "required": ["name", "variants", "comparison"],
+      "properties": {
+        "name": { "type": "string" },
+        "ref": { "type": "string" },
+        "variants": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "object", "required": ["name", "summary"], "properties": { "name": { "type": "string" }, "summary": { "$ref": "#/$defs/summary" } } }
+        },
+        "comparison": { "$ref": "#/$defs/comparison" }
+      }
+    },
+    "treatment": {
+      "description": "What differed between the two arms, in words: only the instructions, only the agent, both (confounded), or nothing (an A/A comparison).",
+      "type": "object",
+      "required": ["differs", "summary"],
+      "properties": {
+        "differs": { "type": "array", "items": { "enum": ["instructions", "agent"] } },
+        "agentSettings": { "type": "array", "items": { "type": "string" } },
+        "summary": { "type": "string" }
+      }
+    },
+    "warning": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "string", "description": "For example credentials, delivery, confounded, treatment-delivery, shared-state, or, in aggregates, project, version, config, agent, instructions, task-refs, source-warnings, treatment, heterogeneity." },
+        "message": { "type": "string" }
+      }
+    },
+    "artifacts": {
+      "type": "object",
+      "required": ["json", "html"],
+      "properties": { "json": { "type": "string" }, "html": { "type": "string" } }
+    },
+    "experimentReport": {
+      "description": "contexttest run and the GitHub Action. Exactly two variants: the first is the baseline, the second the candidate.",
+      "type": "object",
+      "required": ["schemaVersion", "version", "runId", "generatedAt", "project", "tasks", "variants", "comparison"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "kind": { "const": "experiment" },
+        "version": { "type": "string", "description": "The ContextTest version that wrote the report." },
+        "runId": { "type": "string", "minLength": 1 },
+        "generatedAt": { "type": "string" },
+        "project": { "type": "string" },
+        "commit": { "$ref": "#/$defs/nullableString", "description": "The commit every task started from, or null when tasks used different refs." },
+        "taskRefs": { "$ref": "#/$defs/taskRefs" },
+        "instructionFile": { "type": "string" },
+        "agent": { "$ref": "#/$defs/agent", "description": "The top-level agent from the configuration; each variant records the agent it actually ran." },
+        "experiment": {
+          "type": "object",
+          "properties": {
+            "attemptsPerVariant": { "type": "integer", "minimum": 1 },
+            "concurrency": { "type": "integer", "minimum": 1 },
+            "setupCommands": { "$ref": "#/$defs/count" },
+            "configDigest": { "$ref": "#/$defs/sha256" },
+            "order": { "enum": ["sequential", "seeded"] },
+            "seed": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+            "resumedTrials": { "type": "integer", "minimum": 1, "description": "Present only in a run finished with --resume: the trials that had finished before the last interruption and were kept." }
+          }
+        },
+        "runtime": { "$ref": "#/$defs/runtime" },
+        "tasks": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "taskResults": { "type": "array", "items": { "$ref": "#/$defs/taskResult" } },
+        "variants": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/variant" } },
+        "treatment": { "$ref": "#/$defs/treatment" },
+        "comparison": { "$ref": "#/$defs/comparison" },
+        "warnings": { "type": "array", "items": { "$ref": "#/$defs/warning" } },
+        "artifacts": { "$ref": "#/$defs/artifacts" }
+      }
+    },
+    "section": {
+      "type": "object",
+      "required": ["index", "title"],
+      "properties": {
+        "index": { "type": "integer", "minimum": 1 },
+        "title": { "type": "string" },
+        "lines": { "$ref": "#/$defs/count" },
+        "bytes": { "$ref": "#/$defs/count" },
+        "line": { "type": "integer", "minimum": 1, "description": "The heading's line number in the instruction file." },
+        "selected": { "type": "boolean" }
+      }
+    },
+    "arm": {
+      "type": "object",
+      "required": ["name", "trials", "summary"],
+      "properties": {
+        "name": { "type": "string", "description": "full, or without-<section index>." },
+        "section": { "anyOf": [{ "$ref": "#/$defs/section" }, { "type": "null" }] },
+        "instructions": { "$ref": "#/$defs/instructions" },
+        "trials": { "type": "array", "items": { "$ref": "#/$defs/trial" } },
+        "summary": { "$ref": "#/$defs/summary" }
+      }
+    },
+    "effect": {
+      "description": "One section's effect: the file without the section (left) against the full file (right). A positive delta means the section helps.",
+      "type": "object",
+      "required": ["arm", "section", "deltas", "comparison", "reading"],
+      "properties": {
+        "arm": { "type": "string" },
+        "section": { "$ref": "#/$defs/section" },
+        "deltas": {
+          "type": "object",
+          "properties": {
+            "passRate": { "$ref": "#/$defs/nullableNumber" },
+            "assertionScore": { "$ref": "#/$defs/nullableNumber" },
+            "medianDurationMs": { "$ref": "#/$defs/nullableNumber" },
+            "medianDiffLines": { "$ref": "#/$defs/nullableNumber" },
+            "medianChangedFiles": { "$ref": "#/$defs/nullableNumber" },
+            "medianInputTokens": { "$ref": "#/$defs/nullableNumber" },
+            "medianCostUsd": { "$ref": "#/$defs/nullableNumber" }
+          }
+        },
+        "comparison": { "$ref": "#/$defs/comparison" },
+        "taskResults": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "passRates", "comparison"],
+            "properties": {
+              "name": { "type": "string" },
+              "ref": { "type": "string" },
+              "passRates": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/fraction" } },
+              "comparison": { "$ref": "#/$defs/comparison" }
+            }
+          }
+        },
+        "reading": { "enum": ["helps", "hurts", "no clear effect"] },
+        "adjustedPValue": { "anyOf": [{ "$ref": "#/$defs/fraction" }, { "type": "null" }], "description": "Holm-adjusted across the sections in this report." },
+        "signal": { "enum": ["anecdotal", "early", "directional", "convincing", "strong", "doubtful"], "description": "The evidence label, computed from the adjusted p-value." }
+      }
+    },
+    "ablationReport": {
+      "description": "contexttest ablate: one shared full arm and one arm per selected section with that section removed.",
+      "type": "object",
+      "required": ["schemaVersion", "kind", "version", "runId", "generatedAt", "project", "tasks", "ablation", "arms", "effects"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "kind": { "const": "ablation" },
+        "version": { "type": "string" },
+        "runId": { "type": "string", "minLength": 1 },
+        "generatedAt": { "type": "string" },
+        "project": { "type": "string" },
+        "commit": { "$ref": "#/$defs/nullableString" },
+        "taskRefs": { "$ref": "#/$defs/taskRefs" },
+        "instructionFile": { "type": "string" },
+        "agent": { "$ref": "#/$defs/agent" },
+        "delivery": { "$ref": "#/$defs/delivery" },
+        "invocation": { "$ref": "#/$defs/invocation" },
+        "ablation": {
+          "type": "object",
+          "required": ["variant", "level", "sections"],
+          "properties": {
+            "variant": { "type": "string" },
+            "source": { "$ref": "#/$defs/nullableString" },
+            "level": { "type": "integer", "minimum": 1, "maximum": 6 },
+            "bytes": { "$ref": "#/$defs/count" },
+            "digest": { "$ref": "#/$defs/sha256" },
+            "preamble": { "type": "object", "properties": { "lines": { "$ref": "#/$defs/count" } } },
+            "sections": { "type": "array", "items": { "$ref": "#/$defs/section" } }
+          }
+        },
+        "experiment": {
+          "type": "object",
+          "properties": {
+            "attemptsPerArm": { "type": "integer", "minimum": 1 },
+            "concurrency": { "type": "integer", "minimum": 1 },
+            "setupCommands": { "$ref": "#/$defs/count" },
+            "configDigest": { "$ref": "#/$defs/sha256" },
+            "order": { "enum": ["sequential", "seeded"] },
+            "seed": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+            "plannedTrials": { "type": "integer", "minimum": 1 },
+            "resumedTrials": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "runtime": { "$ref": "#/$defs/runtime" },
+        "tasks": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "arms": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/arm" } },
+        "effects": { "type": "array", "items": { "$ref": "#/$defs/effect" } },
+        "warnings": { "type": "array", "items": { "$ref": "#/$defs/warning" } },
+        "artifacts": { "$ref": "#/$defs/artifacts" }
+      }
+    },
+    "source": {
+      "description": "One pooled run, analyzed on its own.",
+      "type": "object",
+      "required": ["runId", "report", "variants", "comparison"],
+      "properties": {
+        "runId": { "type": "string" },
+        "report": { "type": "string", "description": "The source report's path as given to aggregate." },
+        "generatedAt": { "$ref": "#/$defs/nullableString" },
+        "version": { "$ref": "#/$defs/nullableString" },
+        "project": { "type": "string" },
+        "commit": { "$ref": "#/$defs/nullableString" },
+        "configDigest": { "$ref": "#/$defs/nullableString" },
+        "order": { "enum": ["sequential", "seeded"] },
+        "seed": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "agents": { "type": "array", "items": { "type": "string" } },
+        "variants": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "object", "required": ["name", "summary"], "properties": { "name": { "type": "string" }, "summary": { "$ref": "#/$defs/summary" } } }
+        },
+        "comparison": { "$ref": "#/$defs/comparison" },
+        "taskResults": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "passRates", "winner"],
+            "properties": {
+              "name": { "type": "string" },
+              "passRates": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/fraction" } },
+              "winner": { "enum": ["candidate", "baseline", "tie"] },
+              "pValue": { "anyOf": [{ "$ref": "#/$defs/fraction" }, { "type": "null" }] }
+            }
+          }
+        },
+        "warnings": { "type": "array", "items": { "$ref": "#/$defs/warning" } }
+      }
+    },
+    "pooledVariant": {
+      "type": "object",
+      "required": ["name", "trials", "summary"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "agent": { "$ref": "#/$defs/agent" },
+        "agents": { "type": "array", "items": { "type": "string" }, "description": "Every agent this arm used across the source runs." },
+        "instructions": { "anyOf": [{ "$ref": "#/$defs/instructions" }, { "type": "null" }], "description": "The shared instructions record, or null when source runs differ or predate digests." },
+        "trials": { "type": "array", "items": { "$ref": "#/$defs/pooledTrial" } },
+        "summary": { "$ref": "#/$defs/summary" }
+      }
+    },
+    "aggregateReport": {
+      "description": "contexttest aggregate: two or more experiment reports of the same experiment pooled into one paired analysis.",
+      "type": "object",
+      "required": ["schemaVersion", "kind", "version", "aggregateId", "generatedAt", "project", "tasks", "sources", "variants", "comparison"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "kind": { "const": "aggregate" },
+        "version": { "type": "string" },
+        "aggregateId": { "type": "string", "minLength": 1 },
+        "generatedAt": { "type": "string" },
+        "project": { "type": "string", "description": "The source projects, joined with \" + \" when they differ." },
+        "commit": { "$ref": "#/$defs/nullableString" },
+        "instructionFile": { "type": "string" },
+        "tasks": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "sources": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/source" } },
+        "variants": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/pooledVariant" } },
+        "treatment": { "anyOf": [{ "$ref": "#/$defs/treatment" }, { "type": "null" }] },
+        "comparison": { "$ref": "#/$defs/comparison" },
+        "taskResults": { "type": "array", "items": { "$ref": "#/$defs/taskResult" } },
+        "heterogeneity": {
+          "type": "object",
+          "required": ["leaders", "disagreement", "summary"],
+          "properties": {
+            "leaders": {
+              "type": "object",
+              "properties": { "candidate": { "$ref": "#/$defs/count" }, "baseline": { "$ref": "#/$defs/count" }, "tie": { "$ref": "#/$defs/count" } }
+            },
+            "disagreement": { "type": "boolean", "description": "True when at least one run favours each arm." },
+            "passRateDeltaRange": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
+            "summary": { "type": "string" }
+          }
+        },
+        "warnings": { "type": "array", "items": { "$ref": "#/$defs/warning" } },
+        "artifacts": { "$ref": "#/$defs/artifacts" }
+      }
+    }
+  }
+}

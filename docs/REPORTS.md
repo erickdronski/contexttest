@@ -143,6 +143,8 @@ Every report carries `kind` and `schemaVersion`. A kind's fields can grow within
 
 `contexttest report` reads the kind and refuses an unknown kind, or a schema version newer than it understands, rather than rendering something misleading.
 
+[`schema/report.schema.json`](../schema/report.schema.json) describes every field of all three kinds, with types, bounds, and the enumerations used (`winner`, `signal`, `reading`, `treatmentDelivery`, delivery methods). It accepts fields it does not list, because a kind's fields can grow within a schema version; a consumer that validates reports should do the same. The test suite checks the committed example reports and reports produced in tests against it, and fails if a report carries a field the schema does not declare.
+
 ## Ablation reports
 
 An ablation report answers "which sections earn their context?" Open the committed [ablation example](../examples/ablation/output/report.html) or its [JSON](../examples/ablation/output/report.json).

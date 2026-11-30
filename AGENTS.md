@@ -30,4 +30,4 @@ Inspect the generated HTML under `.contexttest/` when changing report markup or 
 
 ## Documentation
 
-Update `README.md`, `CHANGELOG.md`, and the JSON schema when changing user-facing configuration or CLI behavior.
+Update `README.md`, `CHANGELOG.md`, and the JSON schemas (`schema/contexttest.schema.json` for configuration, `schema/report.schema.json` for `report.json`) when changing user-facing configuration, CLI behavior, or the report format.

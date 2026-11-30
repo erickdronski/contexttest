@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describeAgent, describeTreatment, runExperiment, scheduleTrials } from '../src/lib/engine.mjs';
 import { renderHtmlReport, renderTerminalReport } from '../src/lib/reporter.mjs';
+import { assertMatchesReportSchema } from './support/report-schema.mjs';
 
 const exec = promisify(execFile);
 
@@ -204,6 +205,7 @@ test('an agent that commits its work is still measured, and a forbidden path it 
     assert.equal(trial.passed, false);
     assert.deepEqual(trial.assertions.filter((item) => !item.pass).map((item) => item.type), ['forbiddenPaths', 'maxChangedFiles']);
   }
+  assertMatchesReportSchema(report);
 });
 
 test('trial duration is the agent time and excludes slow assertions', async () => {
@@ -270,6 +272,7 @@ test('an agent that changes shared repository state is reported, in its trial an
   assert.match(warning.message, /1 trial\(s\) changed state outside their worktree[\s\S]*task-with-1: ref refs\/heads\/agent-branch added, config core\.hookspath added/);
   assert.equal(warning.message.includes('/tmp/agent-hooks'), false, 'config values never enter the report');
   assert.match(await readFile(report.artifacts.html, 'utf8'), /Changed outside the worktree/);
+  assertMatchesReportSchema(report);
 });
 
 // Git exports GIT_DIR and GIT_INDEX_FILE to hooks. A run started there must
@@ -396,6 +399,7 @@ test('a trial records the signal that killed its agent', { skip: process.platfor
     assert.equal(variant.trials[0].assertions[0].message, 'Agent was killed by SIGKILL.');
   }
   assert.deepEqual([report.comparison.winner, report.comparison.basis], ['tie', null]);
+  assertMatchesReportSchema(report);
 });
 
 test('an agent that deletes its worktree or its .git file fails its trial instead of being measured against the main repository', async () => {

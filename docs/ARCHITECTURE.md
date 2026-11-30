@@ -163,14 +163,14 @@ You can extend ContextTest without forking the runner:
 - regenerate HTML from any stored JSON report—experiment, ablation, or aggregate—with `contexttest report`;
 - pool reports from several days or commits with `contexttest aggregate`.
 
-The public API exports configuration helpers, the experiment and ablation runners, the section splitter, the reporters, and the paired-statistics functions. The configuration schema is published at [`schema/contexttest.schema.json`](../schema/contexttest.schema.json).
+The public API exports configuration helpers, the experiment and ablation runners, the section splitter, the reporters, and the paired-statistics functions. The configuration schema is published at [`schema/contexttest.schema.json`](../schema/contexttest.schema.json), and the report format at [`schema/report.schema.json`](../schema/report.schema.json).
 
 ## Repository layout
 
 ```text
 contexttest/
 ├── src/                       CLI, Action entrypoint, and library modules
-├── schema/                    machine-readable configuration schema
+├── schema/                    JSON schemas for contexttest.json and report.json
 ├── test/                      unit, integration, security, and documentation tests
 ├── examples/calculator/       deterministic zero-token demonstration
 ├── examples/ablation/         deterministic section-ablation demonstration

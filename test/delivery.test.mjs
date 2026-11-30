@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { runAblation } from '../src/lib/ablation.mjs';
 import { runExperiment } from '../src/lib/engine.mjs';
 import { renderHtmlReport, renderTerminalReport } from '../src/lib/reporter.mjs';
+import { assertMatchesReportSchema } from './support/report-schema.mjs';
 
 const exec = promisify(execFile);
 const cli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/cli.mjs');
@@ -103,6 +104,7 @@ test('Claude Code receives AGENTS.md through a CLAUDE.md import in every arm', {
   assert.equal(report.comparison.deliveryCheck.basis, 'request');
   assert.deepEqual(report.warnings, []);
   assert.equal(report.runtime.agents[0].version, '9.9.9 (Fake Claude Code)');
+  assertMatchesReportSchema(report);
 });
 
 test('isolated Claude Code trials run without user MCP servers or settings, and say so', { skip }, async () => {
@@ -145,6 +147,7 @@ test('an agent that never reads the instructions gets a doubtful-delivery warnin
   assert.match(terminal, /WARNING {2}Treatment delivery is doubtful/);
   assert.match(terminal, /Evidence: doubtful;/);
   assert.match(renderHtmlReport(report), /class="alert"[\s\S]*Treatment delivery is doubtful/);
+  assertMatchesReportSchema(report);
 });
 
 test('an existing CLAUDE.md keeps its rules and gains the import', { skip }, async () => {
@@ -214,6 +217,7 @@ test('a cross-provider run bridges only the Claude arm and warns that two things
   assert.deepEqual(report.runtime.agents.map((agent) => [agent.provider, agent.version]), [['claude', '9.9.9 (Fake Claude Code)'], ['command', null]]);
   assert.match(report.treatment.summary, /^Instructions and agent both differ \(claude vs command\)/);
   assert.equal(report.warnings.find((warning) => warning.code === 'confounded').message, report.treatment.summary);
+  assertMatchesReportSchema(report);
 });
 
 test('ablation arms reach Claude Code through the same bridge', { skip }, async () => {
@@ -226,6 +230,7 @@ test('ablation arms reach Claude Code through the same bridge', { skip }, async 
   assert.deepEqual(report.effects.map((effect) => effect.reading), ['no clear effect', 'helps']);
   assert.ok(report.invocation.args.includes('--strict-mcp-config'));
   assert.equal(report.runtime.agents[0].version, '9.9.9 (Fake Claude Code)');
+  assertMatchesReportSchema(report);
 });
 
 test('the fake agent reproduces the dangling-import canary the empty target prevents', { skip }, async () => {

@@ -1,25 +1,66 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStarterConfig, validateConfig } from '../src/lib/config.mjs';
 import { strictProblems, validate } from './support/json-schema.mjs';
+import { assertMatchesReportSchema, reportSchema } from './support/report-schema.mjs';
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const configSchema = JSON.parse(await readFile(path.join(repository, 'schema/contexttest.schema.json'), 'utf8'));
 const read = async (file) => JSON.parse(await readFile(path.join(repository, file), 'utf8'));
 
-test('the configuration schema follows the rules strict JSON Schema validators enforce', () => {
-  // Ajv 8 with `strict: true` compiles it (checked when it changed); these
-  // are the rules a later edit is most likely to break.
+async function exampleReports() {
+  const found = [];
+  const walk = async (directory) => {
+    for (const entry of await readdir(path.join(repository, directory), { withFileTypes: true })) {
+      const target = path.join(directory, entry.name);
+      if (entry.isDirectory()) await walk(target);
+      else if (entry.name === 'report.json') found.push(target);
+    }
+  };
+  await walk('examples');
+  return found.sort();
+}
+
+test('both schemas follow the rules strict JSON Schema validators enforce', () => {
+  // Ajv 8 with `strict: true` compiles both (checked when they changed);
+  // these are the rules a later edit is most likely to break.
   assert.deepEqual(strictProblems(configSchema), []);
+  assert.deepEqual(strictProblems(reportSchema), []);
   assert.equal(configSchema.$schema, 'https://json-schema.org/draft/2020-12/schema');
+  assert.equal(reportSchema.$schema, 'https://json-schema.org/draft/2020-12/schema');
 });
 
 test('the test validator refuses keywords it does not implement instead of skipping them', () => {
   assert.throws(() => validate({ type: 'string', format: 'email' }, 'x'), /Unsupported JSON Schema keyword "format"/);
   assert.deepEqual(validate({ $ref: '#/$defs/n', $defs: { n: { type: 'integer', minimum: 1 } } }, 0), ['$ must be at least 1']);
+});
+
+test('every committed report, and a preserved 0.2.0 report, matches the report schema with every field declared', async () => {
+  const files = [...await exampleReports(), 'test/fixtures/report-v0.2.0.json'];
+  assert.equal(files.length, 6);
+  for (const file of files) assertMatchesReportSchema(await read(file), file);
+});
+
+test('the report schema rejects reports the reporter could not render or that hold impossible values', async () => {
+  const experiment = await read('examples/calculator/output/report.json');
+  const ablation = await read('examples/ablation/output/report.json');
+  const errors = (report) => validate(reportSchema, report);
+  const { arms, ...armless } = ablation;
+  assert.match(errors(armless).join('\n'), /must have property "arms"/);
+  const impossible = structuredClone(experiment);
+  impossible.variants[0].trials[0].score = 7;
+  assert.match(errors(impossible).join('\n'), /\$\.variants\[0\]\.trials\[0\]\.score must be at most 1/);
+  const three = { ...experiment, variants: [...experiment.variants, experiment.variants[0]] };
+  assert.match(errors(three).join('\n'), /\$\.variants must have at most 2 item\(s\)/);
+  assert.match(errors({ ...experiment, kind: 'benchmark' }).join('\n'), /\$\.kind must be one of/);
+  assert.match(errors({ ...experiment, comparison: { ...experiment.comparison, winner: 'with-instructions' } }).join('\n'), /\$\.comparison\.winner must be one of "candidate", "baseline", "tie"/);
+  assert.match(errors({ ...experiment, schemaVersion: 2 }).join('\n'), /\$\.schemaVersion must be 1/);
+  const undocumented = { ...experiment, surprise: true };
+  assert.deepEqual(errors(undocumented), [], 'the published schema lets fields grow within a schema version');
+  assert.throws(() => assertMatchesReportSchema(undocumented), /has undeclared property "surprise"/, 'tests still require every field to be declared');
 });
 
 test('every complete configuration in the repository and the README is valid for the schema and the runtime', async () => {
