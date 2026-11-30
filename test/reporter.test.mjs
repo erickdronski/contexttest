@@ -71,3 +71,15 @@ test('NO_COLOR, FORCE_COLOR, and TERM=dumb decide colour before the terminal doe
   assert.equal(colorEnabled({}, { TERM: 'dumb' }, tty), false);
   assert.equal(colorEnabled({ color: true }, { NO_COLOR: '1' }, pipe), true, 'an explicit option wins');
 });
+
+test('HTML trial cards use singular units, colour only verdict rows, and neutralize control characters', () => {
+  const noisy = { ...summary, medianDurationMs: 900, medianInputTokens: 70 };
+  const html = renderHtmlReport({ ...report, variants: [{ name: 'baseline', summary, trials: [{ ...trial, stdout: 'a\u0000b\u001b[31mc', assertions: [{ pass: false, message: 'x' }], passed: false }] }, { name: 'candidate', summary: noisy, trials: [trial] }] });
+  assert.match(html, /1\.0s · 1 file · 2 lines/);
+  assert.equal(html.includes('1 files'), false);
+  assert.equal(/<th>Median duration<\/th><td class="(winner|loser)/.test(html), false, 'duration is never painted as a win');
+  assert.equal(/<th>Median input tokens<\/th><td class="(winner|loser)/.test(html), false);
+  assert.match(html, /a␀b␛\[31mc/);
+  assert.equal(/[\u0000\u001b]/.test(html), false);
+  assert.match(html, /@media\(max-width:780px\)\{[^@]*\.section-head\{flex-wrap:wrap/);
+});

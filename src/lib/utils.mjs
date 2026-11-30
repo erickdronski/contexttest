@@ -251,8 +251,13 @@ export function relativeTo(base, target) {
   return relative || '.';
 }
 
+// Control characters from agent output (NUL, ESC, and the rest except tab,
+// newline, and carriage return) are shown as their visible Unicode control
+// pictures, so a report never carries raw terminal escapes or NUL bytes.
 export function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+  return String(value ?? '')
+    .replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, (char) => String.fromCharCode(char === '\u007F' ? 0x2421 : 0x2400 + char.charCodeAt(0)));
 }
 
 export function formatDuration(ms) {
