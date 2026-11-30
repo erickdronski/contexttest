@@ -4,6 +4,16 @@ const STYLES = ':root{--paper:#f7f8fb;--ink:#101828;--muted:#667085;--line:#d8de
 
 const colors = { reset: '\x1b[0m', bold: '\x1b[1m', dim: '\x1b[2m', blue: '\x1b[38;5;27m', green: '\x1b[38;5;35m', red: '\x1b[38;5;160m', amber: '\x1b[38;5;172m' };
 const paint = (code, value, enabled) => enabled ? `${code}${value}${colors.reset}` : value;
+// NO_COLOR (https://no-color.org) wins, then FORCE_COLOR, then TERM=dumb,
+// then whether standard output is a terminal.
+export function colorEnabled(options = {}, environment = process.env, stream = process.stdout) {
+  if (options.color !== undefined) return Boolean(options.color);
+  if (environment.NO_COLOR) return false;
+  if (environment.FORCE_COLOR !== undefined && environment.FORCE_COLOR !== '') return !['0', 'false'].includes(environment.FORCE_COLOR);
+  if (environment.TERM === 'dumb') return false;
+  return Boolean(stream.isTTY);
+}
+const counted = (summary) => `${summary.successes ?? '?'}/${summary.attempts ?? '?'} (${percent(summary.passRate)})`;
 const percent = (value) => `${Math.round((value ?? 0) * 100)}%`;
 const number = (value) => Number.isFinite(value) ? Math.round(value).toLocaleString('en-US') : '—';
 const interval = (value) => Array.isArray(value) ? `${percent(value[0])}–${percent(value[1])}` : '—';
@@ -15,7 +25,7 @@ export const agentLabel = (agent) => agent ? [agent.provider, agent.model, agent
 const variantAgent = (report, variant) => variant.agent ?? report.agent;
 
 export function renderTerminalReport(report, options = {}) {
-  const color = options.color ?? process.stdout.isTTY;
+  const color = colorEnabled(options);
   const lines = [
     '',
     paint(colors.bold, 'CONTEXTTEST / EXPERIMENT RESULT', color),
@@ -37,12 +47,12 @@ function comparisonLines(report, color, sample) {
   const verdictColor = report.comparison.winner === 'candidate' ? colors.green : report.comparison.winner === 'baseline' ? colors.red : colors.amber;
   const labelWidth = 26;
   const variantWidth = Math.max(14, baseline.name.length + 2, candidate.name.length + 2);
-  const row = (label, left, right) => `${label.padEnd(labelWidth)} ${String(left).padEnd(variantWidth)} ${String(right).padEnd(variantWidth)}`;
+  const row = (label, left, right) => `${label.padEnd(labelWidth)} ${String(left).padEnd(variantWidth)} ${String(right)}`.trimEnd();
   const verdict = report.comparison.winner === 'candidate' ? candidate.name : report.comparison.winner === 'baseline' ? baseline.name : 'tie';
   return [
     row('', baseline.name, candidate.name),
     row('Agent', agentLabel(variantAgent(report, baseline)), agentLabel(variantAgent(report, candidate))),
-    row('Task success', percent(baseline.summary.passRate), percent(candidate.summary.passRate)),
+    row('Task success', counted(baseline.summary), counted(candidate.summary)),
     row('95% confidence interval', interval(baseline.summary.passRateInterval), interval(candidate.summary.passRateInterval)),
     row('Assertion adherence', percent(baseline.summary.meanAssertionScore), percent(candidate.summary.meanAssertionScore)),
     row('Median duration', formatDuration(baseline.summary.medianDurationMs), formatDuration(candidate.summary.medianDurationMs)),
@@ -51,11 +61,28 @@ function comparisonLines(report, color, sample) {
     row('Median cost', formatMoney(baseline.summary.medianCostUsd), formatMoney(candidate.summary.medianCostUsd)),
     ...(showsDelivery(report.variants) ? [row('Instruction delivery', deliveryLabel(baseline.delivery), deliveryLabel(candidate.delivery))] : []),
     '',
+    ...taskLines(report, color),
     ...(report.warnings ?? []).flatMap((warning) => [`${paint(colors.amber, 'WARNING', color)}  ${warning.message}`, '']),
     `${paint(colors.bold, 'VERDICT', color)}  ${paint(verdictColor, verdict.toUpperCase(), color)}`,
     report.comparison.reason,
     ...(report.treatment ? [report.treatment.summary] : []),
     `Evidence: ${report.comparison.signal}; ${sample}; exact p=${probability(report.comparison.pValue)}.`,
+  ];
+}
+
+// With more than one task, an overall win can hide a task that got worse,
+// so the terminal shows each task as the HTML report does.
+function taskLines(report, color) {
+  if (!Array.isArray(report.taskResults) || report.taskResults.length < 2) return [];
+  const [baseline, candidate] = report.variants;
+  const leader = (comparison) => comparison.winner === 'candidate' ? candidate.name : comparison.winner === 'baseline' ? baseline.name : 'tie';
+  return [
+    paint(colors.bold, 'BY TASK', color),
+    ...columns([
+      ['Task', baseline.name, candidate.name, 'Leader', 'Exact p'],
+      ...report.taskResults.map((task) => [task.name, counted(task.variants[0].summary), counted(task.variants[1].summary), leader(task.comparison), probability(task.comparison.pValue)]),
+    ]),
+    '',
   ];
 }
 
@@ -168,7 +195,7 @@ function columns(rows) {
 }
 
 export function renderAblationTerminal(report, options = {}) {
-  const color = options.color ?? process.stdout.isTTY;
+  const color = colorEnabled(options);
   const full = report.arms[0];
   const hasCost = report.effects.some((effect) => Number.isFinite(effect.deltas.medianCostUsd));
   const { headline, detail } = ablationHeadline(report);
@@ -263,7 +290,7 @@ ${ablationTaskMatrix(report)}
 // ---- Aggregate reports ------------------------------------------------------
 
 export function renderAggregateTerminal(report, options = {}) {
-  const color = options.color ?? process.stdout.isTTY;
+  const color = colorEnabled(options);
   const [baseline, candidate] = report.variants;
   const sources = [
     ['Run', 'Version', 'Commit', 'Pairs', baseline.name, candidate.name, 'Δ success', 'Evidence'],

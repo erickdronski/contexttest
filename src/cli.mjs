@@ -176,7 +176,11 @@ function progress(flags) {
     if (event.type === 'trial:complete' || event.type === 'trial:error') {
       completed += 1;
       const trial = event.trial;
-      log(`[${completed}/${event.total}] ${trial.variant} / ${trial.task} / ${trial.attempt}  ${trial.passed ? 'PASS' : 'FAIL'}`);
+      // A failing trial names its first failed check, so a broken harness is
+      // visible in the first lines instead of only in the final report.
+      const failed = trial.assertions?.find((item) => !item.pass);
+      const status = trial.passed ? 'PASS' : event.type === 'trial:error' ? `ERROR  ${failed?.message.split('\n')[0] ?? ''}` : `FAIL  ${failed?.message ?? ''}`;
+      log(`[${completed}/${event.total}] ${trial.variant} / ${trial.task} / ${trial.attempt}  ${status}`.trimEnd());
     }
   };
 }

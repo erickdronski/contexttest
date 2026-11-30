@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { renderHtmlReport, renderReport, renderReportTerminal, renderTerminalReport, reportKind } from '../src/lib/reporter.mjs';
+import { colorEnabled, renderHtmlReport, renderReport, renderReportTerminal, renderTerminalReport, reportKind } from '../src/lib/reporter.mjs';
 
 const summary = { attempts: 1, successes: 1, passRate: 1, passRateInterval: [0.2, 1], meanAssertionScore: 1, medianDurationMs: 1000, medianCostUsd: null, medianDiffLines: 2, medianChangedFiles: 1, medianInputTokens: 0, medianOutputTokens: 0 };
 const trial = { task: 'escape <this>', passed: true, durationMs: 1000, files: ['a.mjs'], diff: { total: 2 }, assertions: [{ pass: true, message: 'works' }], stderr: '', stdout: '' };
@@ -49,4 +49,25 @@ test('refuses unknown report kinds and newer schema versions with a clear messag
   assert.throws(() => reportKind({ schemaVersion: 2, kind: 'ablation' }), /uses schemaVersion 2; ContextTest .* reads up to 1/);
   assert.throws(() => reportKind({ project: 'x' }), /not a ContextTest report/);
   assert.throws(() => renderReport(null), /not a ContextTest report/);
+});
+
+test('the terminal shows counts beside percentages and a per-task table when there are several tasks', () => {
+  const output = renderTerminalReport(report, { color: false });
+  assert.match(output, /Task success +1\/1 \(100%\) +1\/1 \(100%\)/);
+  assert.match(output, /BY TASK\nTask +baseline +candidate +Leader +Exact p\none +1\/1 \(100%\) +1\/1 \(100%\) +candidate +1\.000\ntwo <unsafe> /);
+  const single = renderTerminalReport({ ...report, taskResults: report.taskResults.slice(0, 1) }, { color: false });
+  assert.equal(single.includes('BY TASK'), false);
+  assert.equal(output.split('\n').some((line) => line !== line.trimEnd()), false, 'no trailing spaces');
+});
+
+test('NO_COLOR, FORCE_COLOR, and TERM=dumb decide colour before the terminal does', () => {
+  const tty = { isTTY: true };
+  const pipe = { isTTY: false };
+  assert.equal(colorEnabled({}, {}, tty), true);
+  assert.equal(colorEnabled({}, {}, pipe), false);
+  assert.equal(colorEnabled({}, { NO_COLOR: '1', FORCE_COLOR: '1' }, tty), false);
+  assert.equal(colorEnabled({}, { FORCE_COLOR: '1' }, pipe), true);
+  assert.equal(colorEnabled({}, { FORCE_COLOR: '0' }, tty), false);
+  assert.equal(colorEnabled({}, { TERM: 'dumb' }, tty), false);
+  assert.equal(colorEnabled({ color: true }, { NO_COLOR: '1' }, pipe), true, 'an explicit option wins');
 });

@@ -17,7 +17,7 @@ calculator-demo · calculator-demo-example
 
                            without-instructions   with-instructions
 Agent                      mock                   mock
-Task success               0%                     100%
+Task success               0/3 (0%)               3/3 (100%)
 95% confidence interval    0%–56%                 44%–100%
 Assertion adherence        80%                    100%
 Median duration            314ms                  294ms
@@ -40,7 +40,7 @@ The top table answers the quickest questions:
 | Field | Interpretation |
 |---|---|
 | Agent | each arm's provider, model, and whether it ran isolated |
-| Task success | fraction of trials where the agent exited successfully and every assertion passed |
+| Task success | trials where the agent exited successfully and every assertion passed, as a count and a percentage (`3/5 (60%)`) in the terminal and as a percentage in the HTML |
 | 95% confidence interval | Wilson interval around the observed pass rate |
 | Assertion adherence | mean fraction of individual assertions passed; useful for diagnosis, not the final gate |
 | Median duration | wall-clock agent execution time, excluding setup and assertions |
@@ -102,7 +102,7 @@ The check exists because a real Claude Code experiment once compared two arms wh
 
 ## Task breakdown
 
-When an experiment has multiple tasks, the HTML report adds one row per task with both pass rates, the local leader, and exact p-value. Review this before accepting an aggregate winner. An instruction file that helps bug fixes but damages migrations may require narrower nested guidance rather than repository-wide adoption.
+When an experiment has multiple tasks, the HTML report adds one row per task with both pass rates, the local leader, and exact p-value; the terminal report (under `BY TASK`) and the Action's job summary show the same rows with counts. Review this before accepting an aggregate winner. An instruction file that helps bug fixes but damages migrations may require narrower nested guidance rather than repository-wide adoption.
 
 ## Trial evidence
 

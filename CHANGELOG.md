@@ -16,6 +16,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Added
 
+- The terminal report and the Action's job summary show task success as a count and a percentage (`8/20 (40%)`), and, when an experiment has more than one task, a per-task table with each task's counts, leader, and exact p-value, as the HTML report already did.
+- Progress lines name the first failed check of a failing trial (`FAIL  value.txt does not contain the expected text.`).
+- The terminal honours `NO_COLOR`, `FORCE_COLOR`, and `TERM=dumb` before deciding from whether output is a terminal.
 - `-h` and `-V` (also `-v`), `contexttest <command> --help` and `contexttest help <command>` with each command's usage, purpose, and the exit codes; unknown commands suggest the closest one.
 
 - Each trial snapshots the state its worktree shares with the main repository (refs, including branches, tags, and the stash; local configuration; hook files; the main checkout) before and after the agent runs. Changes are recorded on the trial as `sharedStateChanges`, listed in its HTML trial card, and summarized in a `shared-state` report warning. Descriptions name keys and paths, never configuration values.

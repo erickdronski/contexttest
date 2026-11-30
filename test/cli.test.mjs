@@ -306,3 +306,11 @@ test('--keep-worktrees=false removes worktrees, and a boolean flag never swallow
   assert.equal(pooled.code, 0, pooled.stderr);
   assert.equal(JSON.parse(pooled.stdout).sources.length, 2);
 });
+
+test('progress lines name the first failed check of a failing trial', async () => {
+  const root = await repository();
+  const result = await contexttest(root, 'run', '--attempts', '1');
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /\[\d\/2\] without \/ change \/ 1 {2}FAIL {2}value\.txt does not contain the expected text\./);
+  assert.match(result.stdout, /\[\d\/2\] with \/ change \/ 1 {2}PASS\n/);
+});
