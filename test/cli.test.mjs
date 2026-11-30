@@ -338,3 +338,18 @@ test('run warns that uncommitted changes are not part of the experiment', async 
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stderr, /warning: 1 uncommitted change\(s\) in the working tree are not part of the experiment/);
 });
+
+test('doctor lines up every detail, however long the check names are', async () => {
+  const root = await repository();
+  const configPath = path.join(root, 'contexttest.json');
+  const config = JSON.parse(await readFile(configPath, 'utf8'));
+  config.tasks[0].name = 'a-task-with-a-long-name';
+  await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`);
+  const result = await contexttest(root, 'doctor');
+  const rows = result.stdout.split('\n').filter((line) => /^[✓!×] /.test(line));
+  assert.ok(rows.some((line) => line.includes('ref:a-task-with-a-long-name')));
+  // The detail starts after the name and a gap of at least two spaces, at
+  // the same column on every row.
+  const starts = new Set(rows.map((line) => { const gap = line.slice(2).search(/\S {2,}\S/); return gap === -1 ? -1 : 2 + gap + line.slice(2 + gap).search(/ \S/) + 2; }));
+  assert.equal(starts.size, 1, rows.join('\n'));
+});

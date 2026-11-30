@@ -308,7 +308,8 @@ async function doctor(flags) {
     checks.push({ name: `mock:${task.name}`, pass: Boolean(executable), detail: executable ?? `${task.mock.command[0]} not found on PATH` });
   }
   log('\nCONTEXTTEST / DOCTOR\n');
-  for (const check of checks) log(`${!check.pass ? '×' : check.warn ? '!' : '✓'} ${check.name.padEnd(16)} ${check.detail}`);
+  const width = Math.max(16, ...checks.map((check) => check.name.length));
+  for (const check of checks) log(`${!check.pass ? '×' : check.warn ? '!' : '✓'} ${check.name.padEnd(width)}  ${check.detail}`);
   if (checks.some((check) => !check.pass)) process.exitCode = 1;
 }
 
