@@ -45,20 +45,23 @@ and versions tested; repeated experiments are needed for broader conclusions.
 
 For real-agent experiments, see [contexttest-findings](https://github.com/erickdronski/contexttest-findings), including hypotheses, reports, limitations, and a published correction.
 
-The committed **mock-agent demonstration** produces:
+The committed **mock-agent demonstration** report prints this summary (`npm run demo` prints the same rows, with your machine's durations):
 
 ```text
-                         without        with
-Agent                    mock           mock
-Task success             0 / 3          3 / 3
-Assertion adherence      80%            100%
-Median changed files     1              1
-Median diff lines        4              4
+                           without-instructions   with-instructions
+Agent                      mock                   mock
+Task success               0%                     100%
+95% confidence interval    0%–56%                 44%–100%
+Assertion adherence        80%                    100%
+Median duration            314ms                  294ms
+Median changed files       1                      1
+Median diff lines          4                      4
+Median cost                —                      —
 
-VERDICT  WITH LEADS
+VERDICT  WITH-INSTRUCTIONS
 100 percentage-point difference in task success.
-Only the instructions differ; both arms use the mock agent.
-Evidence: early; 3 paired runs; exact p=0.250.
+Only the instructions differ; both arms use mock.
+Evidence: early; 3 paired run(s); exact p=0.250.
 ```
 
 ## Why this exists
