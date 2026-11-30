@@ -31,6 +31,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 ### Changed
 
 - `contexttest init` writes `"isolate": true` into the starter agent, so the experimenter's own Codex configuration stays out of trials and `doctor` no longer warns about the configuration `init` just wrote.
+- The release workflow runs only for `vX.Y.Z` tags (the moving `v0` tag started a release run), refuses a tag that does not match `package.json`, runs the smoke test, and creates the GitHub Release itself with the CHANGELOG section, install commands, the packed archive, and its SHA-256 digest; its header comment claimed it did this before it did. npm publishing, still gated on `PUBLISH_TO_NPM`, uses `--provenance`.
+- The Action runs on the `node24` runtime; GitHub deprecated `node20` for JavaScript actions.
 - `environment.set` values whose names do not look secret (no `API_KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, `CREDENTIAL`, `PRIVATE_KEY`, or `AUTH`, in any case) are no longer redacted from reports. Name a configured credential accordingly, or pass it through `environment.allow`, which is always redacted.
 
 - A rename counts as the old path removed and the new path added, in changed files and in diff lines, whether the agent left it unstaged, staged it, or committed it. A staged rename used to count once, and its old path was invisible to `forbiddenPaths` and `allowedPaths`.

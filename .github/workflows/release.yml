@@ -1,18 +1,22 @@
-# Cut a release from a version tag.
+# Cut a release from a version tag that matches package.json:
 #
-#   git tag v0.3.2 && git push origin v0.3.2
+#   git tag v0.3.3 && git push origin v0.3.3
 #
-# The build job always runs: tests, lint, and a packing check. Publishing to
-# npm is gated on a repository variable so a tag produces a green build and a
-# GitHub Release before npm is configured, rather than a permanently red X.
+# The build job checks that the tag names the package.json version, runs the
+# tests, the linter, and the clean-install smoke test, and packs the archive.
+# The release job then creates the GitHub Release for the tag, with the
+# CHANGELOG section for that version, install commands, the packed archive,
+# and the archive's SHA-256 digest. Moving tags such as v0 do not match the
+# tag filter and never start a release.
 #
-# To turn publishing on: add an NPM_TOKEN secret and set the repository
-# variable PUBLISH_TO_NPM=true.
+# Publishing to npm is a separate job, gated on the repository variable
+# PUBLISH_TO_NPM=true and an NPM_TOKEN secret. It publishes with npm
+# provenance, so the registry records which workflow run built the package.
 name: Release
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
 
 permissions:
@@ -28,15 +32,81 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
+      - name: Check that the tag names the package.json version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: test "${GITHUB_REF_NAME#v}" = "$(node -p "require('./package.json').version")"
       - run: npm test
       - run: node scripts/lint.mjs
-      - name: Verify the package contents
-        run: npm pack --dry-run
+      - run: npm run smoke:install
+      - name: Pack the release archive
+        run: |
+          mkdir -p dist
+          npm pack --pack-destination dist
+          (cd dist && sha256sum ./*.tgz > SHA256SUMS)
+          cat dist/SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: dist
+      - name: Write the release notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          archive="$(cd dist && ls ./*.tgz | sed 's|^\./||')"
+          digest="$(cut -d' ' -f1 dist/SHA256SUMS)"
+          section="$(awk -v heading="## [$version]" 'index($0, heading) == 1 { found = 1; next } found && /^## \[/ { exit } found' CHANGELOG.md)"
+          test -n "$section"
+          {
+            echo "## Install"
+            echo
+            echo '```bash'
+            echo "npm install --global \"github:${GITHUB_REPOSITORY}#${GITHUB_REF_NAME}\""
+            echo '```'
+            echo
+            echo "or from the archive attached to this release (SHA-256 \`${digest}\`):"
+            echo
+            echo '```bash'
+            echo "npm install --global https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${archive}"
+            echo '```'
+            echo
+            echo "\`contexttest --version\` prints \`${version}\`."
+            echo
+            echo "## Changes"
+            echo "$section"
+          } > notes.md
+          cat notes.md
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.tgz dist/SHA256SUMS --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.tgz dist/SHA256SUMS --verify-tag --title "ContextTest ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          fi
 
   publish:
     needs: build
     if: vars.PUBLISH_TO_NPM == 'true' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,6 +115,6 @@ jobs:
         with:
           node-version: "22"
           registry-url: "https://registry.npmjs.org"
-      - run: npm publish --access public
+      - run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

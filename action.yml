@@ -30,5 +30,5 @@ outputs:
   report-html:
     description: Absolute path to the standalone HTML report.
 runs:
-  using: node20
+  using: node24
   main: src/action.mjs

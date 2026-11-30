@@ -94,11 +94,11 @@ A release is accepted only when:
 - all local checks and clean-install smoke pass;
 - the deterministic demos produce the expected outcomes;
 - the npm vulnerability audit has no findings;
-- Node 20/22/24 and Action smoke jobs are green on the merged commit;
-- the release archive digest matches the uploaded asset;
-- a clean registry install works after npm publication.
+- Node 20.11.0/20/22/24 and Action smoke jobs are green on the merged commit;
+- the tag names the `package.json` version (the release workflow refuses otherwise);
+- the release workflow packs the archive, attaches it and its SHA-256 digest to the GitHub Release, and writes the release notes from the CHANGELOG section for that version.
 
-The last item cannot be simulated by a local tarball: it is verified against the actual registry package after publication.
+Releases up to 0.3.2 were made by hand, and only 0.3.2 carries an archive. The package is not on npm. When npm publishing is enabled, a clean install of the published package should be verified against the registry after publication; a local tarball cannot stand in for that check.
 
 ## Honest limits
 
