@@ -210,6 +210,9 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
       const baseline = await snapshotTrialBaseline(worktree);
       const started = Date.now();
       const agentResult = await runAgent({ agent: arm.agent, prompt: job.task.prompt, cwd: worktree, environment: config.environment, mock: job.task.mock });
+      // The agent's own wall-clock time: setup ran before `started`, and
+      // assertions run after this point.
+      const durationMs = Date.now() - started;
       const startFailure = agentStartFailure(arm.agent, agentResult);
       if (startFailure) throw new Error(startFailure);
       const evaluation = await evaluateAssertions({ assertions: job.task.assertions, worktree, agentResult, environment: config.environment, baseline });
@@ -218,7 +221,7 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
       const headMoved = await headCommit(worktree) !== baseline;
       const trial = {
         id, task: job.task.name, variant: arm.name, attempt: job.attempt,
-        passed: evaluation.passed, score: evaluation.score, durationMs: Date.now() - started,
+        passed: evaluation.passed, score: evaluation.score, durationMs,
         assertions: evaluation.results, files: evaluation.files, diff: evaluation.diff,
         usage: agentResult.usage, exitCode: agentResult.code, timedOut: agentResult.timedOut,
         stdout: agentResult.stdout.slice(-10_000), stderr: agentResult.stderr.slice(-10_000),

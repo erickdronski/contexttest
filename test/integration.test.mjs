@@ -179,3 +179,22 @@ test('an agent that commits its work is still measured, and a forbidden path it 
     assert.deepEqual(trial.assertions.filter((item) => !item.pass).map((item) => item.type), ['forbiddenPaths', 'maxChangedFiles']);
   }
 });
+
+test('trial duration is the agent time and excludes slow assertions', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'contexttest-duration-'));
+  await git(root, 'init');
+  await writeFile(path.join(root, 'seed.txt'), 'seed\n');
+  await git(root, 'add', '.');
+  await git(root, 'commit', '-m', 'fixture');
+  const config = {
+    version: 1, project: 'duration', agent: { provider: 'mock', timeoutMinutes: 1 }, trials: { attempts: 1 },
+    variants: [{ name: 'without', disabled: true }, { name: 'with', content: 'Rules\n' }],
+    tasks: [{ name: 'task', prompt: 'do it', mock: { command: [process.execPath, '-e', ''] }, assertions: [{ type: 'command', command: [process.execPath, '-e', 'setTimeout(() => {}, 1200)'] }] }],
+  };
+  const report = await runExperiment({ config, root });
+  for (const variant of report.variants) {
+    const [trial] = variant.trials;
+    assert.ok(trial.assertions[1].durationMs >= 1000, 'the assertion itself took over a second');
+    assert.ok(trial.durationMs < 800, `trial duration ${trial.durationMs}ms includes the assertion`);
+  }
+});
