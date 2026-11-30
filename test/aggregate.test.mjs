@@ -170,3 +170,14 @@ test('custom aggregate output cannot overwrite a source through an artifact syml
   assert.equal(await readFile(path.join(cwd, 'source.json'), 'utf8'), original);
   await assert.rejects(() => access(path.join(out, 'report.html')));
 });
+
+test('pooling refuses trial records with impossible values', async () => {
+  const { readFile: read } = await import('node:fs/promises');
+  const source = JSON.parse(await read(new URL('../examples/aggregate/runs/first/report.json', import.meta.url), 'utf8'));
+  const other = JSON.parse(await read(new URL('../examples/aggregate/runs/second/report.json', import.meta.url), 'utf8'));
+  source.variants[0].trials[0].score = 7;
+  assert.throws(() => aggregateReports([{ path: 'first.json', report: source }, { path: 'second.json', report: other }]), /first\.json contains an impossible trial record: .*score must be a number from 0 to 1/);
+  source.variants[0].trials[0].score = 0.5;
+  source.variants[0].trials[0].durationMs = -5;
+  assert.throws(() => aggregateReports([{ path: 'first.json', report: source }, { path: 'second.json', report: other }]), /durationMs must be a non-negative number/);
+});

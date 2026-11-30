@@ -353,3 +353,22 @@ test('doctor lines up every detail, however long the check names are', async () 
   const starts = new Set(rows.map((line) => { const gap = line.slice(2).search(/\S {2,}\S/); return gap === -1 ? -1 : 2 + gap + line.slice(2 + gap).search(/ \S/) + 2; }));
   assert.equal(starts.size, 1, rows.join('\n'));
 });
+
+test('report refuses a damaged report with the broken field named, and flags an edited summary', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'contexttest-report-check-'));
+  const original = JSON.parse(await readFile(new URL('../examples/calculator/output/report.json', import.meta.url), 'utf8'));
+  const partial = structuredClone(original);
+  delete partial.variants[1].trials;
+  await writeFile(path.join(directory, 'partial.json'), JSON.stringify(partial));
+  const damaged = await contexttest(directory, 'report', 'partial.json');
+  assert.equal(damaged.code, 1);
+  assert.match(damaged.stderr, /This experiment report is incomplete or damaged, so it cannot be rendered:\n- variants\[1\]\.trials must be a list/);
+  const edited = structuredClone(original);
+  edited.variants[0].summary.passRate = 0.9;
+  await writeFile(path.join(directory, 'edited.json'), JSON.stringify(edited));
+  const flagged = await contexttest(directory, 'report', 'edited.json', '--output', 'edited.html');
+  assert.equal(flagged.code, 0, flagged.stderr);
+  assert.match(flagged.stderr, /warning: the stored numbers disagree with the trials[\s\S]*variants\[0\]\.summary\.passRate is 0\.9, but its trials give 0/);
+  const clean = await contexttest(directory, 'report', fileURLToPath(new URL('../examples/calculator/output/report.json', import.meta.url)), '--output', 'clean.html');
+  assert.equal(clean.stderr, '', 'an untouched report renders without warnings');
+});

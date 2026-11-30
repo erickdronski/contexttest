@@ -4,6 +4,7 @@ import path from 'node:path';
 import { configWarnings, createStarterConfig, loadConfig, suggestKey, variantAgents } from './lib/config.mjs';
 import { runExperiment } from './lib/engine.mjs';
 import { withInterrupts } from './lib/interrupt.mjs';
+import { assertRenderableReport, summaryMismatches } from './lib/report-check.mjs';
 import { agentEnvironment, deliveryFor, deliveryWarning, ISOLATION_ENV, ISOLATION_FLAGS } from './lib/adapters.mjs';
 import { assertGitRepository, currentCommit, hasCommits, pathExistsAtRef, persistedGitCredentials } from './lib/git.mjs';
 import { planAblation, runAblation } from './lib/ablation.mjs';
@@ -305,6 +306,9 @@ async function reportCommand(positional, flags) {
   if (!input) throw new Error('report requires a report.json path.');
   const data = await readJson(path.resolve(input), 'report.json');
   const kind = reportKind(data);
+  assertRenderableReport(data, kind);
+  const mismatches = summaryMismatches(data, kind);
+  if (mismatches.length) warn(`the stored numbers disagree with the trials in this report, which may have been edited; the HTML shows the stored numbers:\n  - ${mismatches.join('\n  - ')}`);
   const output = path.resolve(valueFlag(flags, 'output') ?? path.join(path.dirname(input), 'report.html'));
   try { await writeFile(output, renderReport(data), 'utf8'); } catch (error) { throw describeFileError(error, output, 'HTML file to write'); }
   log(`Wrote ${output} (${kind} report)`);
