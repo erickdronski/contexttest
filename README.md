@@ -53,7 +53,7 @@ Agent                      mock                   mock
 Task success               0/3 (0%)               3/3 (100%)
 95% confidence interval    0%–56%                 44%–100%
 Assertion adherence        80%                    100%
-Median duration            314ms                  294ms
+Median duration            304ms                  304ms
 Median changed files       1                      1
 Median diff lines          4                      4
 Median cost                —                      —

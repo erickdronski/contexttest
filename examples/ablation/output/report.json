@@ -3,7 +3,7 @@
   "kind": "ablation",
   "version": "0.3.2",
   "runId": "inventory-ablation-example",
-  "generatedAt": "2026-07-24T00:00:00.000Z",
+  "generatedAt": "1970-01-01T00:00:00.000Z",
   "project": "inventory-ablation-demo",
   "commit": "0000000000000000000000000000000000000000",
   "taskRefs": {
@@ -115,7 +115,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "",
+              "stdout": "✔ preserves addItem (1ms)\n✔ removes an item (1ms)\n✔ leaves other items alone (1ms)\nℹ tests 3\nℹ suites 0\nℹ pass 3\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n",
               "stderr": ""
             },
             {
@@ -182,7 +182,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "",
+              "stdout": "✔ preserves addItem (1ms)\n✔ removes an item (1ms)\n✔ leaves other items alone (1ms)\nℹ tests 3\nℹ suites 0\nℹ pass 3\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n",
               "stderr": ""
             },
             {
@@ -249,7 +249,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "",
+              "stdout": "✔ preserves addItem (1ms)\n✔ removes an item (1ms)\n✔ leaves other items alone (1ms)\nℹ tests 3\nℹ suites 0\nℹ pass 3\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n",
               "stderr": ""
             },
             {
@@ -347,7 +347,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "",
+              "stdout": "✔ preserves addItem (1ms)\n✔ removes an item (1ms)\n✔ leaves other items alone (1ms)\nℹ tests 3\nℹ suites 0\nℹ pass 3\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n",
               "stderr": ""
             },
             {
@@ -414,7 +414,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "",
+              "stdout": "✔ preserves addItem (1ms)\n✔ removes an item (1ms)\n✔ leaves other items alone (1ms)\nℹ tests 3\nℹ suites 0\nℹ pass 3\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n",
               "stderr": ""
             },
             {
@@ -481,7 +481,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "",
+              "stdout": "✔ preserves addItem (1ms)\n✔ removes an item (1ms)\n✔ leaves other items alone (1ms)\nℹ tests 3\nℹ suites 0\nℹ pass 3\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n",
               "stderr": ""
             },
             {
@@ -579,7 +579,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "Test failed: the existing addItem export was not preserved.\n",
+              "stdout": "[WORKTREE]/examples/ablation/fixture/verify.mjs:3\nimport { addItem, removeItem } from './inventory.mjs';\n         ^^^^^^^\nSyntaxError: The requested module './inventory.mjs' does not provide an export named 'addItem'\n    at #asyncInstantiate (node:internal)\n    at async ModuleJob.run (node:internal)\n    at async node:internal\n    at async asyncRunEntryPointWithESMLoader (node:internal)\n\nNode.js [version]\n✖ examples/ablation/fixture/verify.mjs (1ms)\nℹ tests 1\nℹ suites 0\nℹ pass 0\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n\n✖ failing tests:\n\ntest at examples/ablation/fixture/verify.mjs:1:1\n✖ examples/ablation/fixture/verify.mjs (1ms)\n  'test failed'\n",
               "stderr": ""
             },
             {
@@ -646,7 +646,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "Test failed: the existing addItem export was not preserved.\n",
+              "stdout": "[WORKTREE]/examples/ablation/fixture/verify.mjs:3\nimport { addItem, removeItem } from './inventory.mjs';\n         ^^^^^^^\nSyntaxError: The requested module './inventory.mjs' does not provide an export named 'addItem'\n    at #asyncInstantiate (node:internal)\n    at async ModuleJob.run (node:internal)\n    at async node:internal\n    at async asyncRunEntryPointWithESMLoader (node:internal)\n\nNode.js [version]\n✖ examples/ablation/fixture/verify.mjs (1ms)\nℹ tests 1\nℹ suites 0\nℹ pass 0\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n\n✖ failing tests:\n\ntest at examples/ablation/fixture/verify.mjs:1:1\n✖ examples/ablation/fixture/verify.mjs (1ms)\n  'test failed'\n",
               "stderr": ""
             },
             {
@@ -713,7 +713,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "Test failed: the existing addItem export was not preserved.\n",
+              "stdout": "[WORKTREE]/examples/ablation/fixture/verify.mjs:3\nimport { addItem, removeItem } from './inventory.mjs';\n         ^^^^^^^\nSyntaxError: The requested module './inventory.mjs' does not provide an export named 'addItem'\n    at #asyncInstantiate (node:internal)\n    at async ModuleJob.run (node:internal)\n    at async node:internal\n    at async asyncRunEntryPointWithESMLoader (node:internal)\n\nNode.js [version]\n✖ examples/ablation/fixture/verify.mjs (1ms)\nℹ tests 1\nℹ suites 0\nℹ pass 0\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n\n✖ failing tests:\n\ntest at examples/ablation/fixture/verify.mjs:1:1\n✖ examples/ablation/fixture/verify.mjs (1ms)\n  'test failed'\n",
               "stderr": ""
             },
             {
@@ -811,7 +811,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "",
+              "stdout": "✔ preserves addItem (1ms)\n✔ removes an item (1ms)\n✔ leaves other items alone (1ms)\nℹ tests 3\nℹ suites 0\nℹ pass 3\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n",
               "stderr": ""
             },
             {
@@ -878,7 +878,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "",
+              "stdout": "✔ preserves addItem (1ms)\n✔ removes an item (1ms)\n✔ leaves other items alone (1ms)\nℹ tests 3\nℹ suites 0\nℹ pass 3\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n",
               "stderr": ""
             },
             {
@@ -945,7 +945,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "",
+              "stdout": "✔ preserves addItem (1ms)\n✔ removes an item (1ms)\n✔ leaves other items alone (1ms)\nℹ tests 3\nℹ suites 0\nℹ pass 3\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n",
               "stderr": ""
             },
             {

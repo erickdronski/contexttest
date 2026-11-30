@@ -55,6 +55,6 @@ That distinction illustrates an important experiment-design principle: task succ
 
 ## Output provenance
 
-`npm run demo:update` executes the demo, then normalizes timestamps, commit IDs, platform metadata, paths, and small timing variations so the checked-in example remains portable and reviewable. Pass/fail outcomes, assertion results, changed files, diff metrics, paired statistics, and the verdict come from the executable run.
+`npm run demo:update` executes the demo, then normalizes what differs between machines and runs: run IDs, timestamps (set to 1970-01-01 so they cannot be read as a real run date), commit IDs, platform metadata, absolute worktree paths and Node-internal stack locations in command output, and timing. Both arms get the same trial durations, so the committed report shows no duration difference. Agent output and test output are otherwise kept as the run produced them.
 
 The golden JSON and HTML are tested for internal consistency and byte-for-byte report regeneration. They are a product demonstration, never evidence about a real coding agent.

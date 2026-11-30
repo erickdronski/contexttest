@@ -172,3 +172,13 @@ test('every quoted block of ContextTest output is what the reporter prints for a
   assert.ok(checked.length >= 4, `expected to check the quoted output blocks, found ${checked.join(', ')}`);
   assert.deepEqual(failures, [], 'these blocks quote output the reporter does not print for any committed example report');
 });
+
+test('committed examples keep the output the mock agents print and show no invented duration difference', async () => {
+  const mock = await readFile(path.join(repository, 'examples/calculator/mock-agent.mjs'), 'utf8');
+  const report = JSON.parse(await readFile(path.join(repository, 'examples/calculator/output/report.json'), 'utf8'));
+  for (const variant of report.variants) {
+    for (const trial of variant.trials) assert.ok(mock.includes(JSON.stringify(trial.stdout).slice(1, -1)), `${variant.name} stdout ${JSON.stringify(trial.stdout)} is printed by mock-agent.mjs`);
+  }
+  assert.equal(report.variants[0].summary.medianDurationMs, report.variants[1].summary.medianDurationMs);
+  assert.equal(report.generatedAt, '1970-01-01T00:00:00.000Z', 'the example date is visibly synthetic');
+});

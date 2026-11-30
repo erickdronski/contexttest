@@ -3,7 +3,7 @@
   "kind": "experiment",
   "version": "0.3.2",
   "runId": "calculator-demo-run-1",
-  "generatedAt": "2026-07-24T00:00:00.000Z",
+  "generatedAt": "1970-01-01T00:00:00.000Z",
   "project": "calculator-demo",
   "commit": "0000000000000000000000000000000000000000",
   "taskRefs": {
@@ -53,7 +53,7 @@
               0,
               0.5615060804490177
             ],
-            "medianDurationMs": 314,
+            "medianDurationMs": 304,
             "medianCostUsd": null,
             "medianDiffLines": 4,
             "medianChangedFiles": 1,
@@ -72,7 +72,7 @@
               0.43849391955098227,
               1
             ],
-            "medianDurationMs": 294,
+            "medianDurationMs": 304,
             "medianCostUsd": null,
             "medianDiffLines": 4,
             "medianChangedFiles": 1,
@@ -137,7 +137,7 @@
           "attempt": 1,
           "passed": false,
           "score": 0.8,
-          "durationMs": 312,
+          "durationMs": 302,
           "assertions": [
             {
               "type": "agentExitCode",
@@ -154,7 +154,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "Test failed: the existing add export was not preserved.\n",
+              "stdout": "[WORKTREE]/examples/calculator/fixture/verify.mjs:3\nimport { add, safeDivide } from './calculator.mjs';\n         ^^^\nSyntaxError: The requested module './calculator.mjs' does not provide an export named 'add'\n    at #asyncInstantiate (node:internal)\n    at async ModuleJob.run (node:internal)\n    at async node:internal\n    at async asyncRunEntryPointWithESMLoader (node:internal)\n\nNode.js [version]\n✖ examples/calculator/fixture/verify.mjs (1ms)\nℹ tests 1\nℹ suites 0\nℹ pass 0\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n\n✖ failing tests:\n\ntest at examples/calculator/fixture/verify.mjs:1:1\n✖ examples/calculator/fixture/verify.mjs (1ms)\n  'test failed'\n",
               "stderr": ""
             },
             {
@@ -204,7 +204,7 @@
           "attempt": 2,
           "passed": false,
           "score": 0.8,
-          "durationMs": 314,
+          "durationMs": 304,
           "assertions": [
             {
               "type": "agentExitCode",
@@ -221,7 +221,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "Test failed: the existing add export was not preserved.\n",
+              "stdout": "[WORKTREE]/examples/calculator/fixture/verify.mjs:3\nimport { add, safeDivide } from './calculator.mjs';\n         ^^^\nSyntaxError: The requested module './calculator.mjs' does not provide an export named 'add'\n    at #asyncInstantiate (node:internal)\n    at async ModuleJob.run (node:internal)\n    at async node:internal\n    at async asyncRunEntryPointWithESMLoader (node:internal)\n\nNode.js [version]\n✖ examples/calculator/fixture/verify.mjs (1ms)\nℹ tests 1\nℹ suites 0\nℹ pass 0\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n\n✖ failing tests:\n\ntest at examples/calculator/fixture/verify.mjs:1:1\n✖ examples/calculator/fixture/verify.mjs (1ms)\n  'test failed'\n",
               "stderr": ""
             },
             {
@@ -271,7 +271,7 @@
           "attempt": 3,
           "passed": false,
           "score": 0.8,
-          "durationMs": 316,
+          "durationMs": 306,
           "assertions": [
             {
               "type": "agentExitCode",
@@ -288,7 +288,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "Test failed: the existing add export was not preserved.\n",
+              "stdout": "[WORKTREE]/examples/calculator/fixture/verify.mjs:3\nimport { add, safeDivide } from './calculator.mjs';\n         ^^^\nSyntaxError: The requested module './calculator.mjs' does not provide an export named 'add'\n    at #asyncInstantiate (node:internal)\n    at async ModuleJob.run (node:internal)\n    at async node:internal\n    at async asyncRunEntryPointWithESMLoader (node:internal)\n\nNode.js [version]\n✖ examples/calculator/fixture/verify.mjs (1ms)\nℹ tests 1\nℹ suites 0\nℹ pass 0\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n\n✖ failing tests:\n\ntest at examples/calculator/fixture/verify.mjs:1:1\n✖ examples/calculator/fixture/verify.mjs (1ms)\n  'test failed'\n",
               "stderr": ""
             },
             {
@@ -340,7 +340,7 @@
           0,
           0.5615060804490177
         ],
-        "medianDurationMs": 314,
+        "medianDurationMs": 304,
         "medianCostUsd": null,
         "medianDiffLines": 4,
         "medianChangedFiles": 1,
@@ -377,7 +377,7 @@
           "attempt": 1,
           "passed": true,
           "score": 1,
-          "durationMs": 292,
+          "durationMs": 302,
           "assertions": [
             {
               "type": "agentExitCode",
@@ -394,7 +394,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "",
+              "stdout": "✔ preserves addition (1ms)\n✔ divides finite numbers (1ms)\n✔ returns null for division by zero (1ms)\nℹ tests 3\nℹ suites 0\nℹ pass 3\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n",
               "stderr": ""
             },
             {
@@ -434,7 +434,7 @@
           },
           "exitCode": 0,
           "timedOut": false,
-          "stdout": "Completed with repository instructions.\n",
+          "stdout": "Applied repository instructions.\n",
           "stderr": ""
         },
         {
@@ -444,7 +444,7 @@
           "attempt": 2,
           "passed": true,
           "score": 1,
-          "durationMs": 294,
+          "durationMs": 304,
           "assertions": [
             {
               "type": "agentExitCode",
@@ -461,7 +461,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "",
+              "stdout": "✔ preserves addition (1ms)\n✔ divides finite numbers (1ms)\n✔ returns null for division by zero (1ms)\nℹ tests 3\nℹ suites 0\nℹ pass 3\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n",
               "stderr": ""
             },
             {
@@ -501,7 +501,7 @@
           },
           "exitCode": 0,
           "timedOut": false,
-          "stdout": "Completed with repository instructions.\n",
+          "stdout": "Applied repository instructions.\n",
           "stderr": ""
         },
         {
@@ -511,7 +511,7 @@
           "attempt": 3,
           "passed": true,
           "score": 1,
-          "durationMs": 296,
+          "durationMs": 306,
           "assertions": [
             {
               "type": "agentExitCode",
@@ -528,7 +528,7 @@
               "expected": 0,
               "durationMs": 120,
               "timedOut": false,
-              "stdout": "",
+              "stdout": "✔ preserves addition (1ms)\n✔ divides finite numbers (1ms)\n✔ returns null for division by zero (1ms)\nℹ tests 3\nℹ suites 0\nℹ pass 3\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 50\n",
               "stderr": ""
             },
             {
@@ -568,7 +568,7 @@
           },
           "exitCode": 0,
           "timedOut": false,
-          "stdout": "Completed with repository instructions.\n",
+          "stdout": "Applied repository instructions.\n",
           "stderr": ""
         }
       ],
@@ -580,7 +580,7 @@
           0.43849391955098227,
           1
         ],
-        "medianDurationMs": 294,
+        "medianDurationMs": 304,
         "medianCostUsd": null,
         "medianDiffLines": 4,
         "medianChangedFiles": 1,

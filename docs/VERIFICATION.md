@@ -72,7 +72,7 @@ A future agent release could change which files it loads. The fake cannot detect
 
 ## Demonstration golden files
 
-`npm run demo:update` regenerates every committed example from real detached-worktree trials, then normalizes machine-specific metadata and timing and re-derives every number with the engine's own analysis functions.
+`npm run demo:update` regenerates every committed example from real detached-worktree trials, then normalizes machine-specific metadata, paths, and timing (every arm gets the same durations; agent and test output are otherwise kept as produced) and re-derives every number with the engine's own analysis functions.
 
 The [calculator JSON](../examples/calculator/output/report.json) and [HTML](../examples/calculator/output/report.html) come from six trials. A test requires mock-provider labeling, the expected 0% versus 100% task outcome, three valid pairs, no local home or temporary worktree paths, and byte-for-byte equality between the checked-in HTML and the reporter's rendering of the JSON.
 
