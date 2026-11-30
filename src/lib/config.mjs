@@ -5,7 +5,61 @@ export const CONFIG_NAMES = ['contexttest.json', '.contexttest.json'];
 export const TOP_LEVEL_KEYS = ['$schema', 'version', 'project', 'baseRef', 'instructionFile', 'agent', 'trials', 'setup', 'environment', 'variants', 'tasks'];
 export const VARIANT_KEYS = ['name', 'disabled', 'source', 'content', 'agent'];
 export const TRIAL_KEYS = ['attempts', 'concurrency', 'seed'];
+export const AGENT_KEYS = ['provider', 'executable', 'model', 'command', 'timeoutMinutes', 'maxTurns', 'permissionMode', 'allowedTools', 'disallowedTools', 'ignoreUserConfig', 'isolate'];
+export const TASK_KEYS = ['name', 'prompt', 'ref', 'assertions', 'mock'];
+export const MOCK_KEYS = ['command'];
+export const SETUP_KEYS = ['commands', 'timeoutMinutes'];
+export const ENVIRONMENT_KEYS = ['inherit', 'allow', 'deny', 'set'];
+// Keys each assertion type reads, besides `type` and `label`.
+export const ASSERTION_KEYS = {
+  command: ['command', 'exitCode', 'timeoutMinutes'],
+  maxChangedFiles: ['value'],
+  minChangedFiles: ['value'],
+  maxDiffLines: ['value'],
+  allowedPaths: ['patterns'],
+  forbiddenPaths: ['patterns'],
+  requiredFile: ['path'],
+  forbiddenFile: ['path'],
+  fileContains: ['path', 'value'],
+  stdoutContains: ['value'],
+  stdoutNotContains: ['value'],
+};
 export const PROVIDERS = ['codex', 'claude', 'command', 'mock'];
+
+// Optimal string alignment distance: insertions, deletions, substitutions,
+// and swaps of two adjacent characters each cost one.
+function editDistance(left, right) {
+  const rows = Array.from({ length: left.length + 1 }, (_, row) => Array.from({ length: right.length + 1 }, (_, column) => (row === 0 ? column : column === 0 ? row : 0)));
+  for (let row = 1; row <= left.length; row += 1) {
+    for (let column = 1; column <= right.length; column += 1) {
+      const cost = left[row - 1] === right[column - 1] ? 0 : 1;
+      rows[row][column] = Math.min(rows[row - 1][column] + 1, rows[row][column - 1] + 1, rows[row - 1][column - 1] + cost);
+      if (row > 1 && column > 1 && left[row - 1] === right[column - 2] && left[row - 2] === right[column - 1]) rows[row][column] = Math.min(rows[row][column], rows[row - 2][column - 2] + 1);
+    }
+  }
+  return rows[left.length][right.length];
+}
+
+// The closest allowed key, when it is close enough to be the intended one.
+export function suggestKey(name, allowed) {
+  const lower = String(name).toLowerCase();
+  let best = null;
+  let bestDistance = Infinity;
+  for (const candidate of allowed) {
+    const distance = editDistance(lower, candidate.toLowerCase());
+    if (distance < bestDistance) { best = candidate; bestDistance = distance; }
+  }
+  return best !== null && bestDistance <= (best.length <= 4 ? 1 : 2) ? best : null;
+}
+
+// A misspelled key would otherwise be ignored, and a setting the user
+// believes is in effect (an assertion list, isolation, a model) would not be.
+function unknownKeyErrors(object, allowed, describe) {
+  return Object.keys(object).filter((name) => !allowed.includes(name)).map((name) => {
+    const suggestion = suggestKey(name, allowed);
+    return `${describe(name)}${suggestion ? ` (did you mean ${suggestion}?)` : ''}.`;
+  });
+}
 
 // A variant's agent is the top-level agent with the variant's overrides on
 // top. Naming a different provider replaces the agent outright, so settings
@@ -80,6 +134,7 @@ export function validateConfig(config) {
   // Field checks apply to whatever an agent object sets; the provider-specific
   // requirements apply to the agent a trial will actually run.
   const agentFieldErrors = (agent, prefix) => {
+    errors.push(...unknownKeyErrors(agent, AGENT_KEYS, (name) => `Unknown property ${prefix}.${name}`));
     if (agent.provider !== undefined && !PROVIDERS.includes(agent.provider)) errors.push(`${prefix}.provider must be codex, claude, command, or mock.`);
     if (agent.executable !== undefined && !nonEmpty(agent.executable)) errors.push(`${prefix}.executable must be a non-empty string.`);
     if (agent.model !== undefined && !nonEmpty(agent.model)) errors.push(`${prefix}.model must be a non-empty string.`);
@@ -96,7 +151,7 @@ export function validateConfig(config) {
     if (agent.isolate === true && !['codex', 'claude'].includes(agent.provider)) errors.push(`${prefix}.isolate is supported only for the codex and claude providers; isolate a custom agent inside its own command.`);
   };
   const topLevel = new Set(TOP_LEVEL_KEYS);
-  for (const name of Object.keys(config)) if (!topLevel.has(name)) errors.push(`Unknown top-level property: ${name}.`);
+  errors.push(...unknownKeyErrors(config, [...topLevel], (name) => `Unknown top-level property: ${name}`));
   if (config.version !== 1) errors.push('version must be 1.');
   if (!nonEmpty(config.project)) errors.push('project must be a non-empty string.');
   if (config.baseRef !== undefined && !nonEmpty(config.baseRef)) errors.push('baseRef must be a non-empty string.');
@@ -114,7 +169,7 @@ export function validateConfig(config) {
   const effectiveAgents = isObject(config.agent) ? [config.agent] : [];
   for (const [index, variant] of variants.entries()) {
     if (!variant || typeof variant !== 'object') { errors.push(`variants[${index}] must be an object.`); continue; }
-    for (const name of Object.keys(variant)) if (!variantKeys.has(name)) errors.push(`Unknown property variants[${index}].${name}.`);
+    errors.push(...unknownKeyErrors(variant, [...variantKeys], (name) => `Unknown property variants[${index}].${name}`));
     if (!nonEmpty(variant.name)) errors.push(`variants[${index}].name is required.`);
     const modes = [variant.disabled === true, typeof variant.source === 'string', typeof variant.content === 'string'].filter(Boolean).length;
     if (modes !== 1) errors.push(`variants[${index}] must set exactly one of disabled, source, or content.`);
@@ -134,6 +189,11 @@ export function validateConfig(config) {
   const tasks = Array.isArray(config.tasks) ? config.tasks : [];
   for (const [index, task] of tasks.entries()) {
     if (!task || typeof task !== 'object') { errors.push(`tasks[${index}] must be an object.`); continue; }
+    errors.push(...unknownKeyErrors(task, TASK_KEYS, (name) => `Unknown property tasks[${index}].${name}`));
+    if (task.mock !== undefined) {
+      if (!isObject(task.mock)) errors.push(`tasks[${index}].mock must be an object.`);
+      else errors.push(...unknownKeyErrors(task.mock, MOCK_KEYS, (name) => `Unknown property tasks[${index}].mock.${name}`));
+    }
     if (!nonEmpty(task.name)) errors.push(`tasks[${index}].name is required.`);
     if (!nonEmpty(task.prompt)) errors.push(`tasks[${index}].prompt is required.`);
     if (task.ref !== undefined && !nonEmpty(task.ref)) errors.push(`tasks[${index}].ref must be a non-empty string.`);
@@ -145,6 +205,7 @@ export function validateConfig(config) {
         errors.push(`${prefix}.type is not supported.`);
         continue;
       }
+      errors.push(...unknownKeyErrors(assertion, ['type', 'label', ...ASSERTION_KEYS[assertion.type]], (name) => `Unknown property ${prefix}.${name} for a ${assertion.type} assertion`));
       if (assertion.label !== undefined && !nonEmpty(assertion.label)) errors.push(`${prefix}.label must be a non-empty string.`);
       if (assertion.type === 'command') {
         if (!commandArray(assertion.command)) errors.push(`${prefix}.command must be a non-empty string argument array.`);
@@ -165,15 +226,17 @@ export function validateConfig(config) {
   if (!Number.isInteger(attempts) || attempts < 1 || attempts > 50) errors.push('trials.attempts must be an integer from 1 to 50.');
   const concurrency = config.trials?.concurrency ?? 1;
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8) errors.push('trials.concurrency must be an integer from 1 to 8.');
-  if (isObject(config.trials)) for (const name of Object.keys(config.trials)) if (!TRIAL_KEYS.includes(name)) errors.push(`Unknown property trials.${name}.`);
+  if (isObject(config.trials)) errors.push(...unknownKeyErrors(config.trials, TRIAL_KEYS, (name) => `Unknown property trials.${name}`));
   if (config.trials?.seed !== undefined && (!Number.isInteger(config.trials.seed) || config.trials.seed < 0 || config.trials.seed > 0xFFFFFFFF)) errors.push('trials.seed must be an integer from 0 to 4294967295.');
   if (config.setup !== undefined) {
     if (!config.setup || typeof config.setup !== 'object' || !Array.isArray(config.setup.commands)) errors.push('setup.commands must be an array of command argument arrays.');
     else for (const [index, command] of config.setup.commands.entries()) if (!commandArray(command)) errors.push(`setup.commands[${index}] must be a non-empty string argument array.`);
+    if (isObject(config.setup)) errors.push(...unknownKeyErrors(config.setup, SETUP_KEYS, (name) => `Unknown property setup.${name}`));
     if (config.setup?.timeoutMinutes !== undefined && !boundedNumber(config.setup.timeoutMinutes, 0, 1440)) errors.push('setup.timeoutMinutes must be greater than 0 and no more than 1440.');
   }
   if (config.environment !== undefined) {
     if (!config.environment || typeof config.environment !== 'object' || Array.isArray(config.environment)) errors.push('environment must be an object.');
+    if (isObject(config.environment)) errors.push(...unknownKeyErrors(config.environment, ENVIRONMENT_KEYS, (name) => `Unknown property environment.${name}`));
     if (config.environment?.inherit !== undefined && typeof config.environment.inherit !== 'boolean') errors.push('environment.inherit must be a boolean.');
     const variableName = /^[A-Za-z_][A-Za-z0-9_]*$/;
     for (const key of ['allow', 'deny']) if (config.environment?.[key] !== undefined && (!Array.isArray(config.environment[key]) || config.environment[key].some((name) => typeof name !== 'string' || !variableName.test(name)))) errors.push(`environment.${key} must contain valid environment variable names.`);
@@ -181,6 +244,18 @@ export function validateConfig(config) {
     if (config.environment?.set && Object.keys(config.environment.set).some((name) => !variableName.test(name))) errors.push('environment.set keys must be valid environment variable names.');
   }
   return errors;
+}
+
+// Settings that are valid but probably not what the author meant. They do
+// not stop a run; the CLI, the Action, and doctor print them.
+export function configWarnings(config) {
+  const warnings = [];
+  for (const [index, task] of (Array.isArray(config?.tasks) ? config.tasks : []).entries()) {
+    if (task && typeof task === 'object' && (!Array.isArray(task.assertions) || task.assertions.length === 0)) {
+      warnings.push(`tasks[${index}] (${task.name}) has no assertions, so only the agent's exit code decides pass or fail.`);
+    }
+  }
+  return warnings;
 }
 
 export async function loadConfig(start = process.cwd(), explicit) {

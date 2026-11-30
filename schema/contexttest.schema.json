@@ -11,7 +11,7 @@
     "project": { "type": "string", "minLength": 1 },
     "baseRef": { "type": "string", "default": "HEAD" },
     "instructionFile": { "type": "string", "default": "AGENTS.md" },
-    "agent": { "$ref": "#/$defs/agent", "required": ["provider"] },
+    "agent": { "type": "object", "$ref": "#/$defs/agent", "required": ["provider"] },
     "trials": {
       "type": "object",
       "additionalProperties": false,
@@ -70,7 +70,7 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "additionalProperties": true,
+        "additionalProperties": false,
         "required": ["name", "prompt"],
         "properties": {
           "name": { "type": "string", "minLength": 1 },
@@ -90,7 +90,7 @@
   "$defs": {
     "agent": {
       "type": "object",
-      "additionalProperties": true,
+      "additionalProperties": false,
       "properties": {
         "provider": { "enum": ["codex", "claude", "command", "mock"] },
         "model": { "type": "string" },
@@ -117,12 +117,12 @@
         "exitCode": { "type": "integer" }, "timeoutMinutes": { "type": "number", "exclusiveMinimum": 0, "maximum": 1440 }
       },
       "allOf": [
-        { "if": { "properties": { "type": { "const": "command" } } }, "then": { "required": ["command"] } },
-        { "if": { "properties": { "type": { "enum": ["maxChangedFiles", "minChangedFiles", "maxDiffLines"] } } }, "then": { "required": ["value"], "properties": { "value": { "type": "integer", "minimum": 0 } } } },
-        { "if": { "properties": { "type": { "enum": ["allowedPaths", "forbiddenPaths"] } } }, "then": { "required": ["patterns"] } },
-        { "if": { "properties": { "type": { "enum": ["requiredFile", "forbiddenFile"] } } }, "then": { "required": ["path"] } },
-        { "if": { "properties": { "type": { "const": "fileContains" } } }, "then": { "required": ["path", "value"], "properties": { "value": { "type": "string", "minLength": 1 } } } },
-        { "if": { "properties": { "type": { "enum": ["stdoutContains", "stdoutNotContains"] } } }, "then": { "required": ["value"], "properties": { "value": { "type": "string", "minLength": 1 } } } }
+        { "if": { "properties": { "type": { "const": "command" } } }, "then": { "required": ["command"], "propertyNames": { "enum": ["type", "label", "command", "exitCode", "timeoutMinutes"] } } },
+        { "if": { "properties": { "type": { "enum": ["maxChangedFiles", "minChangedFiles", "maxDiffLines"] } } }, "then": { "required": ["value"], "propertyNames": { "enum": ["type", "label", "value"] }, "properties": { "value": { "type": "integer", "minimum": 0 } } } },
+        { "if": { "properties": { "type": { "enum": ["allowedPaths", "forbiddenPaths"] } } }, "then": { "required": ["patterns"], "propertyNames": { "enum": ["type", "label", "patterns"] } } },
+        { "if": { "properties": { "type": { "enum": ["requiredFile", "forbiddenFile"] } } }, "then": { "required": ["path"], "propertyNames": { "enum": ["type", "label", "path"] } } },
+        { "if": { "properties": { "type": { "const": "fileContains" } } }, "then": { "required": ["path", "value"], "propertyNames": { "enum": ["type", "label", "path", "value"] }, "properties": { "value": { "type": "string", "minLength": 1 } } } },
+        { "if": { "properties": { "type": { "enum": ["stdoutContains", "stdoutNotContains"] } } }, "then": { "required": ["value"], "propertyNames": { "enum": ["type", "label", "value"] }, "properties": { "value": { "type": "string", "minLength": 1 } } } }
       ]
     }
   }

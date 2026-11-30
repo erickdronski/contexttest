@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createStarterConfig, resolveVariantAgent, validateConfig, variantAgents } from '../src/lib/config.mjs';
+import { configWarnings, createStarterConfig, resolveVariantAgent, validateConfig, variantAgents } from '../src/lib/config.mjs';
 
 test('starter configuration is valid', () => {
   assert.deepEqual(validateConfig(createStarterConfig()), []);
@@ -127,11 +127,64 @@ test('requires mock commands when any variant uses the mock agent', () => {
 
 test('the published schema and the runtime validator accept the same keys', async () => {
   const { readFile } = await import('node:fs/promises');
-  const { TOP_LEVEL_KEYS, VARIANT_KEYS } = await import('../src/lib/config.mjs');
+  const keys = await import('../src/lib/config.mjs');
   const schema = JSON.parse(await readFile(new URL('../schema/contexttest.schema.json', import.meta.url), 'utf8'));
-  assert.deepEqual(Object.keys(schema.properties).sort(), [...TOP_LEVEL_KEYS].sort());
-  assert.deepEqual(Object.keys(schema.properties.variants.items.properties).sort(), [...VARIANT_KEYS].sort());
+  const sorted = (items) => [...items].sort();
+  const closed = (node) => assert.equal(node.additionalProperties, false, 'every object in the schema rejects unknown keys');
+  for (const [node, list] of [
+    [schema, keys.TOP_LEVEL_KEYS],
+    [schema.properties.variants.items, keys.VARIANT_KEYS],
+    [schema.properties.trials, keys.TRIAL_KEYS],
+    [schema.properties.setup, keys.SETUP_KEYS],
+    [schema.properties.environment, keys.ENVIRONMENT_KEYS],
+    [schema.properties.tasks.items, keys.TASK_KEYS],
+    [schema.properties.tasks.items.properties.mock, keys.MOCK_KEYS],
+    [schema.$defs.agent, keys.AGENT_KEYS],
+  ]) {
+    closed(node);
+    assert.deepEqual(sorted(Object.keys(node.properties)), sorted(list));
+  }
   assert.equal(schema.properties.variants.items.properties.agent.$ref, '#/$defs/agent');
+  assert.equal(schema.properties.agent.$ref, '#/$defs/agent');
+  assert.equal(schema.properties.agent.type, 'object', 'a keyword like required needs a type beside it in strict validators');
+  const assertion = schema.$defs.assertion;
+  assert.deepEqual(sorted(assertion.properties.type.enum), sorted(Object.keys(keys.ASSERTION_KEYS)));
+  for (const [type, fields] of Object.entries(keys.ASSERTION_KEYS)) {
+    const branch = assertion.allOf.find((rule) => [rule.if.properties.type.const, ...(rule.if.properties.type.enum ?? [])].includes(type));
+    assert.ok(branch, `the schema has a rule for ${type}`);
+    assert.deepEqual(sorted(branch.then.propertyNames.enum), sorted(['type', 'label', ...fields]), type);
+  }
+});
+
+test('a misspelled key in any configuration object is an error that suggests the right one', () => {
+  const cases = [
+    [(config) => { config.agent.isloate = true; }, /Unknown property agent\.isloate \(did you mean isolate\?\)/],
+    [(config) => { config.agent.timoutMinutes = 5; }, /Unknown property agent\.timoutMinutes \(did you mean timeoutMinutes\?\)/],
+    [(config) => { config.variants[1].agent = { modle: 'x' }; }, /Unknown property variants\[1\]\.agent\.modle \(did you mean model\?\)/],
+    [(config) => { config.tasks[0].asertions = config.tasks[0].assertions; delete config.tasks[0].assertions; }, /Unknown property tasks\[0\]\.asertions \(did you mean assertions\?\)/],
+    [(config) => { config.tasks[0].assertions[0].exitcode = 1; }, /Unknown property tasks\[0\]\.assertions\[0\]\.exitcode for a command assertion \(did you mean exitCode\?\)/],
+    [(config) => { config.tasks[0].assertions[1].patterns = ['src/**']; }, /Unknown property tasks\[0\]\.assertions\[1\]\.patterns for a maxChangedFiles assertion/],
+    [(config) => { config.setup.timeout = 5; }, /Unknown property setup\.timeout/],
+    [(config) => { config.environment.alow = ['X']; }, /Unknown property environment\.alow \(did you mean allow\?\)/],
+    [(config) => { config.tasks[0].mock = { comand: ['node'] }; }, /Unknown property tasks\[0\]\.mock\.comand \(did you mean command\?\)/],
+    [(config) => { config.projcet = 'x'; }, /Unknown top-level property: projcet \(did you mean project\?\)/],
+  ];
+  for (const [mutate, expected] of cases) {
+    const config = createStarterConfig();
+    mutate(config);
+    assert.match(validateConfig(config).join('\n'), expected);
+  }
+  const unrelated = createStarterConfig();
+  unrelated.agent.somethingElse = true;
+  assert.match(validateConfig(unrelated).join('\n'), /Unknown property agent\.somethingElse\.$/m, 'no suggestion when nothing is close');
+});
+
+test('a task without assertions is valid but produces a warning', () => {
+  const config = createStarterConfig();
+  assert.deepEqual(configWarnings(config), []);
+  delete config.tasks[0].assertions;
+  assert.deepEqual(validateConfig(config), []);
+  assert.match(configWarnings(config).join('\n'), /tasks\[0\] \(focused-change\) has no assertions/);
 });
 
 test('validates the trial-order seed and rejects unknown trial settings', () => {

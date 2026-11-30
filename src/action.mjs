@@ -1,5 +1,5 @@
 import { appendFile } from 'node:fs/promises';
-import { loadConfig } from './lib/config.mjs';
+import { configWarnings, loadConfig } from './lib/config.mjs';
 import { runExperiment } from './lib/engine.mjs';
 import { agentLabel } from './lib/reporter.mjs';
 import { formatDuration, formatMoney } from './lib/utils.mjs';
@@ -18,10 +18,12 @@ const output = async (name, value) => {
   }
   else process.stdout.write(`${name}=${value}\n`);
 };
+const escapeCommand = (value) => String(value).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
 const percent = (value) => `${Math.round((value ?? 0) * 100)}%`;
 
 async function main() {
   const loaded = await loadConfig(process.cwd(), input('config'));
+  for (const message of configWarnings(loaded.config)) process.stderr.write(`::warning::${escapeCommand(message)}\n`);
   if (input('attempts')) loaded.config.trials = { ...loaded.config.trials, attempts: Number(input('attempts')) };
   if (input('seed')) loaded.config.trials = { ...loaded.config.trials, seed: Number(input('seed')) };
   const report = await runExperiment({ ...loaded, taskFilter: input('task') || undefined, reportDir: input('report-dir') || undefined });
@@ -36,7 +38,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  const escaped = error.message.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
-  process.stderr.write(`::error::${escaped}\n`);
+  process.stderr.write(`::error::${escapeCommand(error.message)}\n`);
   process.exitCode = 1;
 });

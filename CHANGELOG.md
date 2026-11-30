@@ -6,10 +6,13 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Breaking
 
+- Unknown keys are now errors in every configuration object: `agent` and variant agents, tasks, `mock`, each assertion (only the fields its type reads, plus `type` and `label`), `setup`, and `environment`. A configuration with a misspelled or leftover key that used to run now stops with, for example, `Unknown property tasks[0].asertions (did you mean assertions?).` Fix or remove the key the message names. The JSON schema rejects the same keys.
+
 - Exit code 2, and the Action's `winner` output of `baseline`, now come only from a task-success or assertion-adherence difference. A gate that relied on a duration-based `baseline` verdict now sees a tie and exit 0. To gate on timing, read `variants[].summary.medianDurationMs` from `report.json` and apply your own threshold.
 
 ### Added
 
+- `contexttest run`, `ablate`, the Action, and `doctor` warn when a task has no assertions, since only the agent's exit code then decides pass or fail.
 - A documentation test requires every fenced `text` block that quotes ContextTest output, in the README, `docs/`, and the example READMEs, to be lines the reporter prints for a committed example report.
 - `test/action.test.mjs` runs the Action entry point with runner-style inputs; the CI Action job now fails unless the reports land in `report-dir` and the uploaded artifact has files.
 
@@ -25,6 +28,7 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - "Median duration" included the time assertion commands took, although the report documentation says it measures the agent alone; a 2.5-second test command turned an 80 ms agent into a 2.6 s trial. `durationMs` now stops when the agent exits.
 - The GitHub Action ignored its `report-dir` input on real runners and wrote `report.json` and `report.html` into the workspace root, replacing any files of those names there, while an upload step for `report-dir` found nothing. The runner exports the input as `INPUT_REPORT-DIR`, hyphen kept, and the Action read only `INPUT_REPORT_DIR`. Both spellings are now read, and an empty value means the default report directory.
 - The README's first output block was not what the tool prints (other column names, `0 / 3` instead of `0%`, three missing rows, `WITH LEADS`), and the aggregation example quoted version `0.3.1` for runs that record `0.3.2`. Both now quote the reporter's output for the committed reports.
+- Misspelled keys were accepted silently in agents, tasks, assertions, `setup`, and `environment`, so a typo could change the experiment without any message: `asertions` removed every check, `isloate` left the experimenter's agent setup in every trial, and a variant agent with `modle` produced a report saying only the agent differed while both arms ran the same command. Each is now an error with a suggestion when a known key is close. The schema now compiles under strict JSON Schema validators (`agent` declares `type: object` beside `required`).
 - Duration no longer decides a verdict. Arms with equal task success and adherence were ranked by median duration (a 15% difference was enough), so identical arms, or two agents that both crashed or were killed, could name a winner and exit 2 from timing noise. Such arms are now tied, and duration stays in the report as a measurement. When no trial passed in either arm, the verdict says so.
 
 ## [0.3.2] — 2026-11-24

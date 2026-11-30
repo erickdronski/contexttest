@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { createStarterConfig, loadConfig, variantAgents } from './lib/config.mjs';
+import { configWarnings, createStarterConfig, loadConfig, variantAgents } from './lib/config.mjs';
 import { runExperiment } from './lib/engine.mjs';
 import { deliveryFor, deliveryWarning, ISOLATION_ENV, ISOLATION_FLAGS } from './lib/adapters.mjs';
 import { assertGitRepository, currentCommit, pathExistsAtRef } from './lib/git.mjs';
@@ -51,9 +51,12 @@ function integerFlag(flags, name) {
   return Number(value);
 }
 
+function warn(message) { process.stderr.write(`ContextTest: warning: ${message}\n`); }
+
 // Command-line overrides replace config values; the engine validates bounds.
 async function loadWithOverrides(flags) {
   const loaded = await loadConfig(process.cwd(), valueFlag(flags, 'config'));
+  for (const message of configWarnings(loaded.config)) warn(message);
   const attempts = integerFlag(flags, 'attempts');
   const seed = integerFlag(flags, 'seed');
   if (attempts !== undefined) loaded.config.trials = { ...loaded.config.trials, attempts };
@@ -143,6 +146,7 @@ async function doctor(flags) {
   let loaded;
   try { loaded = await loadConfig(process.cwd(), valueFlag(flags, 'config')); checks.push({ name: 'configuration', pass: true, detail: loaded.configPath }); }
   catch (error) { checks.push({ name: 'configuration', pass: false, detail: error.message }); }
+  for (const message of loaded ? configWarnings(loaded.config) : []) checks.push({ name: 'configuration', pass: true, warn: true, detail: message });
   // One entry per distinct agent: variants may override the top-level agent.
   const agents = loaded ? [...new Map(variantAgents(loaded.config).map((agent) => [stableStringify(agent), agent])).values()] : [];
   if (loaded) {
