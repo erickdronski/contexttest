@@ -35,10 +35,11 @@ test('findExecutable resolves PATH entries without invoking a shell', async () =
   assert.equal(await findExecutable('definitely-not-a-contexttest-command', { PATH: '' }), null);
 });
 
-test('explicitly allowed and configured environment values are treated as secrets', () => {
-  const secrets = environmentSecrets({ allow: ['GENERIC_VALUE'], set: { FIXED_VALUE: 'configured-secret' } }, { GENERIC_VALUE: 'allowed-secret', PATH: '/bin' });
+test('allowed values and secret-named configured values are secrets; ordinary configured values are not', () => {
+  const secrets = environmentSecrets({ allow: ['GENERIC_VALUE'], set: { FIXED_VALUE: 'ordinary-setting', DEPLOY_TOKEN: 'configured-secret' } }, { GENERIC_VALUE: 'allowed-secret', PATH: '/bin' });
   assert.equal(secrets.includes('allowed-secret'), true);
   assert.equal(secrets.includes('configured-secret'), true);
+  assert.equal(secrets.includes('ordinary-setting'), false);
 });
 
 test('seeded randomness is reproducible and shuffles into a permutation', () => {

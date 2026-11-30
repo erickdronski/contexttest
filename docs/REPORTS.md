@@ -127,7 +127,7 @@ Two fields make agent runs reproducible across machines and releases:
 
 ## Sharing safely
 
-Reports omit the configured task prompts and instruction contents, and ContextTest redacts common credential patterns plus explicitly configured secret values. Redaction is defense in depth—not a guarantee. Failed commands or agents can repeat source excerpts, paths, or private values in surprising forms. Inspect both JSON and expanded HTML trial diagnostics before publishing a report.
+Reports omit the configured task prompts and instruction contents, and ContextTest redacts common credential patterns, values passed through `environment.allow`, and `environment.set` values whose names look secret. Redaction is defense in depth—not a guarantee. Failed commands or agents can repeat source excerpts, paths, or private values in surprising forms. Inspect both JSON and expanded HTML trial diagnostics before publishing a report.
 
 ## Report kinds and versions
 

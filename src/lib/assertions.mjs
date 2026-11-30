@@ -18,6 +18,8 @@ async function resolvesInside(root, target) {
 export async function evaluateAssertions({ assertions = [], worktree, agentResult, environment, baseline = 'HEAD' }) {
   const files = await changedFiles(worktree, baseline);
   const diff = await diffStats(worktree, baseline);
+  // Output assertions read what the agent wrote, before redaction.
+  const agentStdout = agentResult.raw?.stdout ?? agentResult.stdout;
   const results = [result('agentExitCode', agentResult.code === 0, agentResult.code === 0 ? 'Agent completed successfully.' : `Agent exited with code ${agentResult.code}.`, { actual: agentResult.code, expected: 0 })];
   for (const assertion of assertions) {
     switch (assertion.type) {
@@ -67,11 +69,11 @@ export async function evaluateAssertions({ assertions = [], worktree, agentResul
         results.push(result(assertion.type, pass, pass ? `${assertion.path} contains the expected text.` : `${assertion.path} does not contain the expected text.`)); break;
       }
       case 'stdoutContains': {
-        const pass = agentResult.stdout.includes(assertion.value);
+        const pass = agentStdout.includes(assertion.value);
         results.push(result(assertion.type, pass, pass ? 'Agent output contains the expected text.' : 'Agent output does not contain the expected text.')); break;
       }
       case 'stdoutNotContains': {
-        const pass = !agentResult.stdout.includes(assertion.value);
+        const pass = !agentStdout.includes(assertion.value);
         results.push(result(assertion.type, pass, pass ? 'Agent output excludes the forbidden text.' : 'Agent output contains forbidden text.')); break;
       }
       default: results.push(result(assertion.type ?? 'unknown', false, `Unknown assertion type: ${assertion.type}`));

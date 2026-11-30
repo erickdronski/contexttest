@@ -110,10 +110,15 @@ export function secretValues(environment) {
   return Object.entries(environment).filter(([name, value]) => SECRET_NAME.test(name) && value).map(([, value]) => String(value));
 }
 
+// Values to redact: every secret-named variable, every variable the user
+// passed through `allow` (that is how agent credentials reach trials), and
+// configured `set` values whose names look secret. Other configured values,
+// such as a mode or a path, are ordinary settings: redacting them would
+// corrupt the agent output assertions read and reports show.
 export function environmentSecrets(config = {}, source = process.env) {
   const explicit = [
     ...(config.allow ?? []).map((name) => source[name]),
-    ...Object.values(config.set ?? {}),
+    ...Object.entries(config.set ?? {}).filter(([name]) => SECRET_NAME.test(name)).map(([, value]) => value),
   ].filter((value) => value !== undefined && value !== null).map(String);
   return [...new Set([...secretValues(source), ...explicit])];
 }

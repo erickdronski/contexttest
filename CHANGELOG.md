@@ -22,6 +22,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Changed
 
+- `environment.set` values whose names do not look secret (no `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIAL`, or `AUTH`) are no longer redacted from reports. Name a configured credential accordingly, or pass it through `environment.allow`, which is always redacted.
+
 - A rename counts as the old path removed and the new path added, in changed files and in diff lines, whether the agent left it unstaged, staged it, or committed it. A staged rename used to count once, and its old path was invisible to `forbiddenPaths` and `allowedPaths`.
 
 ### Fixed
@@ -38,6 +40,7 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - `contexttest doctor` ran a custom (`provider: "command"`) agent with `--version` and the full parent environment, including variables `environment.inherit: false` keeps from trials, although custom commands are documented as never probed. Doctor now only locates a custom agent; Codex and Claude Code are probed with the environment a trial would give them. A known agent whose `--version` fails is now a failed check (`×`), not a `✓` showing its path.
 - With `GIT_DIR` or `GIT_INDEX_FILE` in the environment, as inside a Git hook, ContextTest committed its trial baseline (`contexttest: establish trial baseline`, adding the candidate `AGENTS.md`) onto the user's current branch, or staged it in the user's index. Every Git call ContextTest makes, and every inherited agent, setup, and assertion environment, now drops the variables that select a repository, work tree, index, or object store (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_COMMON_DIR`, and related ones). A value set explicitly in `environment.set` still applies.
 - In GitHub Actions the checkout token reached every trial agent and was stored unredacted in `report.json`: `actions/checkout` writes an `includeIf` entry that gives every worktree an `http.<url>.extraheader` of `AUTHORIZATION: basic <token>`, and that form matched no redaction pattern. Authorization header values (`basic`, `bearer`, `token`) are now redacted wherever output is redacted, runs in Actions refuse such configuration (see Breaking), `doctor` reports it, and the README Action example, `SECURITY.md`, and this repository's workflows check out with `persist-credentials: false`.
+- Every `environment.set` value of six or more characters was treated as a secret and redacted from agent output before assertions ran, so a correct `stdoutContains` failed: an agent printing `mode=unicode` with `PROBE_MODE=unicode` configured was stored as `mode=[REDACTED]` and failed in both arms. Configured values are now redacted only when their names look secret, and output assertions read the agent's output before redaction; stored output is redacted as before.
 - Duration no longer decides a verdict. Arms with equal task success and adherence were ranked by median duration (a 15% difference was enough), so identical arms, or two agents that both crashed or were killed, could name a winner and exit 2 from timing noise. Such arms are now tied, and duration stays in the report as a measurement. When no trial passed in either arm, the verdict says so.
 
 ## [0.3.2] — 2026-11-24

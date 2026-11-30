@@ -327,3 +327,25 @@ test('in GitHub Actions, persisted checkout credentials stop the run before any 
   const listed = await exec('git', ['worktree', 'list', '--porcelain'], { cwd: root });
   assert.equal(listed.stdout.split('\n').filter((line) => line.startsWith('worktree ')).length, 1);
 });
+
+test('output assertions read the agent output before redaction, and only real secrets are redacted', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'contexttest-redaction-'));
+  await git(root, 'init');
+  await writeFile(path.join(root, 'agent.mjs'), 'console.log(`probe mode=${process.env.PROBE_MODE} token=${process.env.API_TOKEN}`);\n');
+  await git(root, 'add', '.');
+  await git(root, 'commit', '-m', 'fixture');
+  const token = 'tok-0123456789-secret';
+  const config = {
+    version: 1, project: 'redaction', agent: { provider: 'mock', timeoutMinutes: 1 }, trials: { attempts: 1 },
+    environment: { set: { PROBE_MODE: 'unicode', API_TOKEN: token } },
+    variants: [{ name: 'without', disabled: true }, { name: 'with', content: 'Rules\n' }],
+    tasks: [{ name: 'task', prompt: 'do it', mock: { command: [process.execPath, 'agent.mjs'] }, assertions: [{ type: 'stdoutContains', value: 'mode=unicode' }, { type: 'stdoutContains', value: `token=${token}` }] }],
+  };
+  const report = await runExperiment({ config, root });
+  for (const variant of report.variants) {
+    const [trial] = variant.trials;
+    assert.equal(trial.passed, true, JSON.stringify(trial.assertions));
+    assert.equal(trial.stdout, 'probe mode=unicode token=[REDACTED]\n');
+  }
+  assert.equal((await readFile(report.artifacts.json, 'utf8')).includes(token), false);
+});

@@ -200,6 +200,8 @@ export async function agentVersion(agent, environment = {}) {
   return redact((result.stdout || result.stderr).trim().split('\n')[0], environmentSecrets(environment)) || null;
 }
 
+// `stdout` and `stderr` are redacted for the record; `raw` holds the output
+// as the agent wrote it, which assertions check before anything is redacted.
 export async function runAgent({ agent, prompt, cwd, environment, onOutput, mock }) {
   const env = agentEnvironment(agent, environment);
   const secrets = environmentSecrets(environment, { ...process.env, ...env });
@@ -207,7 +209,7 @@ export async function runAgent({ agent, prompt, cwd, environment, onOutput, mock
     if (!mock?.command) throw new Error('Mock tasks require mock.command.');
     const [command, ...args] = mock.command.map((part) => interpolate(part, { prompt, cwd }));
     const result = await runProcess(command, args, { cwd, env, timeoutMs: (agent.timeoutMinutes ?? 5) * 60_000, onStdout: onOutput, trial: true });
-    return { ...result, stdout: redact(result.stdout, secrets), stderr: redact(result.stderr, secrets), usage: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, costUsd: null } };
+    return { ...result, stdout: redact(result.stdout, secrets), stderr: redact(result.stderr, secrets), raw: { stdout: result.stdout, stderr: result.stderr }, usage: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, costUsd: null } };
   }
   const invocation = buildCommand(agent, prompt, cwd);
   const result = await runProcess(invocation.command, invocation.args, {
@@ -221,6 +223,8 @@ export async function runAgent({ agent, prompt, cwd, environment, onOutput, mock
     ...result,
     stdout: redact(result.stdout, secrets),
     stderr: redact(result.stderr, secrets),
+    // Unredacted output, for assertions only; it never enters a report.
+    raw: { stdout: result.stdout, stderr: result.stderr },
     usage: invocation.parseUsage(result.stdout),
     invocation: { command: invocation.command, args: invocation.args.map((arg) => arg === prompt ? '[PROMPT]' : redact(arg, secrets)), env: isolationEnvironment(agent) },
   };

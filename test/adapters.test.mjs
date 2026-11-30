@@ -165,12 +165,13 @@ test('isolated Claude Code trials disable auto-memory whether the environment is
 test('configured values reach the agent and are redacted the same way with or without inheritance', async () => {
   const cwd = await mkdtemp(path.join(os.tmpdir(), 'contexttest-set-env-'));
   const secret = 'configured-secret-value';
-  // Every configured value is treated as a secret, so the agent proves receipt
-  // with a comparison and its echoes come back redacted in both modes.
+  // A secret-named configured value comes back redacted in both modes; an
+  // ordinary one comes back as written. Raw output keeps both for assertions.
   const print = [process.execPath, '-e', 'const { AGENT_MODE, DEPLOY_TOKEN } = process.env; process.stdout.write(`${AGENT_MODE === "configured"}|${DEPLOY_TOKEN === "configured-secret-value"}|${AGENT_MODE}|${DEPLOY_TOKEN}`)'];
   for (const inherit of [false, true]) {
     const result = await runAgent({ agent: { provider: 'mock' }, mock: { command: print }, prompt: 'unused', cwd, environment: { inherit, set: { AGENT_MODE: 'configured', DEPLOY_TOKEN: secret } } });
-    assert.equal(result.stdout, 'true|true|[REDACTED]|[REDACTED]', `inherit: ${inherit}`);
+    assert.equal(result.stdout, 'true|true|configured|[REDACTED]', `inherit: ${inherit}`);
+    assert.equal(result.raw.stdout, `true|true|configured|${secret}`, `inherit: ${inherit}`);
   }
   // Isolation still applies last, so configuration cannot reopen auto-memory.
   for (const inherit of [false, true]) {
