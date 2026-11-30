@@ -6,13 +6,14 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Breaking
 
-- Unknown keys are now errors in every configuration object: `agent` and variant agents, tasks, `mock`, each assertion (only the fields its type reads, plus `type` and `label`), `setup`, and `environment`. A configuration with a misspelled or leftover key that used to run now stops with, for example, `Unknown property tasks[0].asertions (did you mean assertions?).` Fix or remove the key the message names. The JSON schema rejects the same keys.
-
 - Exit code 2, and the Action's `winner` output of `baseline`, now come only from a task-success or assertion-adherence difference. A gate that relied on a duration-based `baseline` verdict now sees a tie and exit 0. To gate on timing, read `variants[].summary.medianDurationMs` from `report.json` and apply your own threshold.
-
+- Unknown keys are now errors in every configuration object: `agent` and variant agents, tasks, `mock`, each assertion (only the fields its type reads, plus `type` and `label`), `setup`, and `environment`. A configuration with a misspelled or leftover key that used to run now stops with, for example, `Unknown property tasks[0].asertions (did you mean assertions?).` Fix or remove the key the message names. The JSON schema rejects the same keys.
 - In GitHub Actions, a run now stops before any agent starts when the repository's Git configuration holds an HTTP authorization header, which is what `actions/checkout` stores unless `persist-credentials: false` is set. Every trial worktree inherits that configuration, so every agent could read the job token. Add `persist-credentials: false` to the `actions/checkout` step; ContextTest needs no Git credentials. Outside Actions the same configuration produces a `credentials` warning instead.
-
 - Unknown flags, misspelled flags, and unexpected positional arguments are now errors (`Unknown option --atempts (did you mean --attempts?).`); they used to be ignored, so `run --atempts 5` ran with the default. Boolean flags (`--json`, `--keep-worktrees`, `--dry-run`, `--force`) no longer take the next argument as their value and accept only `=true` or `=false` inline; `--keep-worktrees=false` now means false. Remove or correct the flag the message names.
+- `environment.set` values are redacted from reports only when their names look secret; other configured values now appear in stored output. Give a configured credential a secret-looking name (for example `DEPLOY_TOKEN`) or pass it through `environment.allow`, which is always redacted.
+- A rename now counts as two changed files (the old path and the new one) and its lines as deleted and added, whether or not the agent staged or committed it. Raise `maxChangedFiles` or `maxDiffLines` limits if tasks legitimately rename files.
+- `aggregate` without `--out` writes under the repository root's `.contexttest/aggregates`, not the current directory's. Pass `--out` to choose a directory.
+- The terminal report's rows changed (`Task success` shows counts, a `BY TASK` table appears for several tasks). Scripts should read `--json` or `report.json`, whose existing fields are unchanged.
 
 ### Added
 
@@ -20,7 +21,6 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - Progress lines name the first failed check of a failing trial (`FAIL  value.txt does not contain the expected text.`).
 - The terminal honours `NO_COLOR`, `FORCE_COLOR`, and `TERM=dumb` before deciding from whether output is a terminal.
 - `-h` and `-V` (also `-v`), `contexttest <command> --help` and `contexttest help <command>` with each command's usage, purpose, and the exit codes; unknown commands suggest the closest one.
-
 - Each trial snapshots the state its worktree shares with the main repository (refs, including branches, tags, and the stash; local configuration; hook files; the main checkout) before and after the agent runs. Changes are recorded on the trial as `sharedStateChanges`, listed in its HTML trial card, and summarized in a `shared-state` report warning. Descriptions name keys and paths, never configuration values.
 - `contexttest doctor` checks that every assertion command's executable can be found.
 - `contexttest run`, `ablate`, the Action, and `doctor` warn when a task has no assertions, since only the agent's exit code then decides pass or fail.
@@ -35,15 +35,15 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - Workflows pin each third-party action to a commit SHA with its version in a comment (Dependabot keeps both current), and CI cancels a superseded run on the same pull request.
 - The Action runs on the `node24` runtime; GitHub deprecated `node20` for JavaScript actions.
 - `environment.set` values whose names do not look secret (no `API_KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, `CREDENTIAL`, `PRIVATE_KEY`, or `AUTH`, in any case) are no longer redacted from reports. Name a configured credential accordingly, or pass it through `environment.allow`, which is always redacted.
-
 - A rename counts as the old path removed and the new path added, in changed files and in diff lines, whether the agent left it unstaged, staged it, or committed it. A staged rename used to count once, and its old path was invisible to `forbiddenPaths` and `allowedPaths`.
 
 ### Fixed
 
+- Duration no longer decides a verdict. Arms with equal task success and adherence were ranked by median duration (a 15% difference was enough), so identical arms, or two agents that both crashed or were killed, could name a winner and exit 2 from timing noise. Such arms are now tied, and duration stays in the report as a measurement. When no trial passed in either arm, the verdict says so.
 - An agent that committed its work showed 0 changed files and 0 diff lines and passed every scope assertion, including `forbiddenPaths`, because changes were measured against the moving `HEAD`. Changes are now measured from the trial's baseline commit to the final working tree, and the trial records `headMoved: true` (shown in the HTML trial card) when the agent committed, reset, or checked out.
 - Diff lines were undercounted for untracked files whose names contain non-ASCII characters or spaces Git quotes. File lists are now read NUL-separated, so every name is used exactly as it is on disk.
 - A difference of exactly 10 percentage points in task success, or 5 in assertion adherence, could fall just short of the threshold in floating point (15/20 − 13/20 is 0.09999999999999998), so it was reported as a tie or decided on the wrong basis. Thresholds now compare with a small tolerance, in experiments, aggregates, per-task rows, and ablation readings.
-- "Median duration" included the time assertion commands took, although the report documentation says it measures the agent alone; a 2.5-second test command turned an 80 ms agent into a 2.6 s trial. `durationMs` now stops when the agent exits.
+- "Median duration" included the time assertion commands took, although the report documentation says it measures the agent alone; a 2.5-second test command turned an 80 ms agent into a 2.6 s trial. `durationMs` now stops when the agent exits; reports from earlier versions include assertion time, and `aggregate` already warns when it pools runs from different ContextTest versions.
 - The GitHub Action ignored its `report-dir` input on real runners and wrote `report.json` and `report.html` into the workspace root, replacing any files of those names there, while an upload step for `report-dir` found nothing. The runner exports the input as `INPUT_REPORT-DIR`, hyphen kept, and the Action read only `INPUT_REPORT_DIR`. Both spellings are now read, and an empty value means the default report directory.
 - The README's first output block was not what the tool prints (other column names, `0 / 3` instead of `0%`, three missing rows, `WITH LEADS`), and the aggregation example quoted version `0.3.1` for runs that record `0.3.2`. Both now quote the reporter's output for the committed reports.
 - Misspelled keys were accepted silently in agents, tasks, assertions, `setup`, and `environment`, so a typo could change the experiment without any message: `asertions` removed every check, `isloate` left the experimenter's agent setup in every trial, and a variant agent with `modle` produced a report saying only the agent differed while both arms ran the same command. Each is now an error with a suggestion when a known key is close. The schema now compiles under strict JSON Schema validators (`agent` declares `type: object` beside `required`).
@@ -68,8 +68,6 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - `contexttest report` rendered whatever a report file contained: a partial report crashed with `undefined is not iterable`, and an edited summary was re-rendered as fact. It now refuses an incomplete or damaged report with the broken fields named, and warns when stored summaries or paired counts disagree with the stored trials. `aggregate` refuses trial records with impossible values, such as a score outside 0 to 1 (which produced an adherence of 183%) or a negative duration.
 - The JSON schema accepted values the runtime rejects: empty `baseRef`, `ref`, `model`, and `executable`, malformed environment variable names, and a `command` agent without a `command`. It now states those rules too, and ROADMAP.md says precisely which checks only the runtime can make.
 - `aggregate` wrote its default output under `.contexttest/aggregates` in the current directory, so running it from a subdirectory scattered state directories, and `--out .` silently replaced an unrelated `report.json` there. The default now lives at the repository root (or the current directory outside a repository), and an existing `report.json` or `report.html` that is not a ContextTest report is never replaced.
-- Duration no longer decides a verdict. Arms with equal task success and adherence were ranked by median duration (a 15% difference was enough), so identical arms, or two agents that both crashed or were killed, could name a winner and exit 2 from timing noise. Such arms are now tied, and duration stays in the report as a measurement. When no trial passed in either arm, the verdict says so.
-
 ## [0.3.2] — 2026-11-24
 
 ### Fixed
