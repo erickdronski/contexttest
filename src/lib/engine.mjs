@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { evaluateAssertions } from './assertions.mjs';
 import { agentStartFailure, agentVersion, CLAUDE_BRIDGE_IMPORT, deliveryFor, deliveryWarning, describeInvocation, runAgent } from './adapters.mjs';
-import { applyDeliveryBridge, applyVariant, assertGitRepository, createWorktree, currentCommit, readVariantInstructions, removeWorktree, snapshotTrialBaseline } from './git.mjs';
+import { applyDeliveryBridge, applyVariant, assertGitRepository, codexOverrideWarning, createWorktree, currentCommit, readVariantInstructions, removeWorktree, snapshotTrialBaseline } from './git.mjs';
 import { validateConfig, variantAgents } from './config.mjs';
 import { renderHtmlReport } from './reporter.mjs';
 import { assessTreatmentDelivery, compareVariants, pairTrials, summarizeTrials } from './stats.mjs';
@@ -39,8 +39,7 @@ async function runSetupCommands(config, worktree) {
 }
 
 // What each arm's instruction file contains, without recording the text itself.
-export async function describeInstructions({ root, variant }) {
-  const content = await readVariantInstructions({ root, variant });
+function describeInstructions(variant, content) {
   const mode = variant.disabled ? 'disabled' : typeof variant.content === 'string' ? 'content' : 'source';
   return {
     mode,
@@ -130,8 +129,13 @@ export async function prepareRun({ config, root, taskFilter, reportDir }) {
   if (isPathInside(worktreeRoot, artifactRoot)) throw new Error('reportDir cannot be inside the temporary worktree directory.');
   const tasks = taskFilter ? config.tasks.filter((task) => task.name === taskFilter) : config.tasks;
   if (!tasks.length) throw new Error(`No task named ${taskFilter}.`);
-  const taskRefs = {};
-  for (const task of tasks) taskRefs[task.name] = await currentCommit(repository, task.ref ?? config.baseRef ?? 'HEAD');
+  const commits = new Map();
+  const taskRefs = Object.create(null);
+  for (const task of tasks) {
+    const ref = task.ref ?? config.baseRef ?? 'HEAD';
+    if (!commits.has(ref)) commits.set(ref, await currentCommit(repository, ref));
+    taskRefs[task.name] = commits.get(ref);
+  }
   const resolvedCommits = [...new Set(Object.values(taskRefs))];
   return {
     repository, runId, stateRoot, worktreeBase, worktreeRoot, artifactRoot, tasks, taskRefs,
@@ -193,7 +197,7 @@ export function deliveryRecord(arm) {
 
 // Run every job in its own detached worktree. Any trial that fails before the
 // agent could run invalidates the whole experiment.
-export async function executeTrials({ config, root, run, jobs, keepWorktrees = false, onEvent = () => {} }) {
+export async function executeTrials({ config, root, run, jobs, instructionBytes = [], keepWorktrees = false, onEvent = () => {} }) {
   const instructionFile = config.instructionFile ?? 'AGENTS.md';
   const trialResults = await pool(jobs, config.trials?.concurrency ?? 1, async (job, jobIndex) => {
     const { arm } = job;
@@ -202,20 +206,23 @@ export async function executeTrials({ config, root, run, jobs, keepWorktrees = f
     onEvent({ type: 'trial:start', ...job, index: jobIndex + 1, total: jobs.length });
     let created = false;
     try {
-      await createWorktree({ repository: run.repository, destination: worktree, ref: job.task.ref ?? config.baseRef ?? 'HEAD' });
+      await createWorktree({ repository: run.repository, destination: worktree, ref: run.taskRefs[job.task.name] });
       created = true;
-      await applyVariant({ root, worktree, instructionFile, variant: bridgedVariant(arm) });
+      await applyVariant({ root, worktree, instructionFile, variant: bridgedVariant(arm), sourceBytes: instructionBytes[job.armIndex] });
       const bridge = arm.delivery.method === 'bridged' ? await applyDeliveryBridge({ worktree, bridge: arm.delivery.bridge, importLine: CLAUDE_BRIDGE_IMPORT, target: instructionFile }) : null;
       await runSetupCommands(config, worktree);
-      await snapshotTrialBaseline(worktree);
-      const started = Date.now();
+      const baseline = await snapshotTrialBaseline(worktree);
+      if (arm.agent.provider === 'codex') {
+        const warning = await codexOverrideWarning(worktree, baseline, instructionFile);
+        if (warning) throw new Error(warning);
+      }
       const agentResult = await runAgent({ agent: arm.agent, prompt: job.task.prompt, cwd: worktree, environment: config.environment, mock: job.task.mock });
       const startFailure = agentStartFailure(arm.agent, agentResult);
       if (startFailure) throw new Error(startFailure);
-      const evaluation = await evaluateAssertions({ assertions: job.task.assertions, worktree, agentResult, environment: config.environment });
+      const evaluation = await evaluateAssertions({ assertions: job.task.assertions, worktree, baseline, agentResult, environment: config.environment });
       const trial = {
         id, task: job.task.name, variant: arm.name, attempt: job.attempt,
-        passed: evaluation.passed, score: evaluation.score, durationMs: Date.now() - started,
+        passed: evaluation.passed, score: evaluation.score, durationMs: agentResult.durationMs,
         assertions: evaluation.results, files: evaluation.files, diff: evaluation.diff,
         usage: agentResult.usage, exitCode: agentResult.code, timedOut: agentResult.timedOut,
         stdout: agentResult.stdout.slice(-10_000), stderr: agentResult.stderr.slice(-10_000),
@@ -260,7 +267,8 @@ export async function runExperiment({ config, root, taskFilter, keepWorktrees = 
   const run = await prepareRun({ config, root, taskFilter, reportDir });
   const instructionFile = config.instructionFile ?? 'AGENTS.md';
   const agents = variantAgents(config);
-  const instructions = await Promise.all(config.variants.map((variant) => describeInstructions({ root, variant })));
+  const instructionBytes = await Promise.all(config.variants.map((variant) => readVariantInstructions({ root, variant })));
+  const instructions = config.variants.map((variant, index) => describeInstructions(variant, instructionBytes[index]));
   const arms = config.variants.map((variant, index) => ({ name: variant.name, variant, agent: agents[index], delivery: deliveryFor(agents[index].provider, instructionFile) }));
   const agentRuntime = await runAgentVersions(agents, config.environment);
   await run.createDirectories();
@@ -268,7 +276,7 @@ export async function runExperiment({ config, root, taskFilter, keepWorktrees = 
   const order = trialOrder(config);
   const jobs = scheduleTrials({ tasks: run.tasks, arms, attempts, seed: order.seed });
   onEvent({ type: 'experiment:start', runId: run.runId, jobs: jobs.length, ...order });
-  const trialResults = await executeTrials({ config, root, run, jobs, keepWorktrees, onEvent });
+  const trialResults = await executeTrials({ config, root, run, jobs, instructionBytes, keepWorktrees, onEvent });
   const { variants, comparison, taskResults } = analyzeExperiment({
     variants: arms.map((arm, index) => ({
       name: arm.name,

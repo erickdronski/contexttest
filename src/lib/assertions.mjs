@@ -1,6 +1,6 @@
 import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { changedFiles, diffStats } from './git.mjs';
+import { measureChanges } from './git.mjs';
 import { matchesAny } from './glob.mjs';
 import { environmentSecrets, exists, isPathInside, redact, runProcess, safeEnvironment } from './utils.mjs';
 
@@ -13,10 +13,11 @@ async function resolvesInside(root, target) {
   } catch { return false; }
 }
 
-export async function evaluateAssertions({ assertions = [], worktree, agentResult, environment }) {
-  const files = await changedFiles(worktree);
-  const diff = await diffStats(worktree);
-  const results = [result('agentExitCode', agentResult.code === 0, agentResult.code === 0 ? 'Agent completed successfully.' : `Agent exited with code ${agentResult.code}.`, { actual: agentResult.code, expected: 0 })];
+export async function evaluateAssertions({ assertions = [], worktree, baseline, agentResult, environment }) {
+  const { files, paths, diff } = await measureChanges(worktree, baseline);
+  const completed = agentResult.code === 0 && !agentResult.timedOut;
+  const message = agentResult.timedOut ? 'Agent timed out.' : completed ? 'Agent completed successfully.' : `Agent exited with code ${agentResult.code}.`;
+  const results = [result('agentExitCode', completed, message, { actual: agentResult.code, expected: 0 })];
   for (const assertion of assertions) {
     switch (assertion.type) {
       case 'command': {
@@ -36,11 +37,11 @@ export async function evaluateAssertions({ assertions = [], worktree, agentResul
       case 'minChangedFiles': results.push(result(assertion.type, files.length >= assertion.value, `${files.length} changed file${files.length === 1 ? '' : 's'}; minimum ${assertion.value}.`, { actual: files.length, expected: assertion.value })); break;
       case 'maxDiffLines': results.push(result(assertion.type, diff.total <= assertion.value, `${diff.total} changed lines; limit ${assertion.value}.`, { actual: diff.total, expected: assertion.value })); break;
       case 'allowedPaths': {
-        const violations = files.filter((file) => !matchesAny(file, assertion.patterns));
+        const violations = paths.filter((file) => !matchesAny(file, assertion.patterns));
         results.push(result(assertion.type, violations.length === 0, violations.length ? `${violations.length} file(s) fell outside allowed paths.` : 'All changes stayed inside allowed paths.', { violations })); break;
       }
       case 'forbiddenPaths': {
-        const violations = files.filter((file) => matchesAny(file, assertion.patterns));
+        const violations = paths.filter((file) => matchesAny(file, assertion.patterns));
         results.push(result(assertion.type, violations.length === 0, violations.length ? `${violations.length} forbidden path(s) changed.` : 'No forbidden paths changed.', { violations })); break;
       }
       case 'requiredFile': {

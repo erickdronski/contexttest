@@ -6,6 +6,7 @@ ContextTest evaluates other systems, so its own evidence path must be inspectabl
 
 | Layer | Public test | What it establishes |
 |---|---|---|
+| booking ledger | [`test/benchmark.test.mjs`](../test/benchmark.test.mjs) | all three graders fail the unchanged fixture, accept known patches and account for incomplete usage |
 | provider contracts | [`test/adapters.test.mjs`](../test/adapters.test.mjs) | Codex/Claude/custom command construction, no bypass flags, isolation flags and the auto-memory variable under inherited and minimal environments, portable invocation records, version capture, usage parsing, output redaction |
 | assertion engine | [`test/assertions.test.mjs`](../test/assertions.test.mjs) | every assertion family, unknown-type failure, safe diagnostics, symlink resistance |
 | configuration | [`test/config.test.mjs`](../test/config.test.mjs) | starter validity, bounds, duplicates, unsafe paths, provider-specific validation, per-variant agent merge and replacement, unknown variant keys, schema-to-validator key alignment |
@@ -50,9 +51,9 @@ This catches two different release failures:
 
 ## Treatment delivery
 
-A passing suite says nothing if the agent never read the instruction file. ContextTest knows which files Codex and Claude Code load on their own and bridges the gap for Claude Code, which reads `CLAUDE.md` rather than `AGENTS.md`. The bridge was confirmed with a canary rule on Claude Code 2.1.272: the rule placed only in `AGENTS.md` was ignored, the same rule imported through `CLAUDE.md` was followed.
+A passing suite says nothing if the agent never read the instruction file. Claude Code [may load AGENTS.md directly](https://code.claude.com/docs/en/memory) from 2.1.277 depending on project settings and ancestor files. ContextTest still writes the same explicit import in every arm. The bridge was confirmed with a canary rule on Claude Code 2.1.272: the rule placed only in `AGENTS.md` was ignored, the same rule imported through `CLAUDE.md` was followed.
 
-The test suite cannot call a paid agent, so [`test/delivery.test.mjs`](../test/delivery.test.mjs) uses a fake `claude` executable that loads memory the way Claude Code does—`CLAUDE.md` plus `@imports`, never `AGENTS.md`. It establishes that:
+The test suite cannot call a paid agent, so [`test/delivery.test.mjs`](../test/delivery.test.mjs) uses a fake `claude` executable that loads memory the way Claude Code 2.1.272 did—`CLAUDE.md` plus `@imports`, never `AGENTS.md`. It establishes that:
 
 - the candidate's instructions reach that agent, and the arm without instructions gets an identical bridge;
 - the arm without instructions also gets an empty `AGENTS.md`, so its import resolves instead of dangling—the fake, like Claude Code 2.1.272, spends an extra turn on a dangling import, and the test requires equal turns in both arms;

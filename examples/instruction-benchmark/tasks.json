@@ -1,0 +1,17 @@
+[
+  {
+    "name": "bug-fix",
+    "file": "ledger.mjs",
+    "prompt": "Fix bookedCents in ledger.mjs. Events arrive in order, and only the last status and amount per id count. Include only bookings still booked. Preserve input order and data. Change only ledger.mjs."
+  },
+  {
+    "name": "tests",
+    "file": "ledger.test.mjs",
+    "prompt": "Extend ledger.test.mjs with passing regression tests for campaign. Whitespace-only strings should map to unknown and surrounding whitespace should be trimmed on real IDs. Use strict Node assertions and edit only ledger.test.mjs."
+  },
+  {
+    "name": "refactor",
+    "file": "ledger.mjs",
+    "prompt": "Refactor retainer and balance in ledger.mjs to share validation and rounding. Leave exactly one Number.isSafeInteger call and one Math.round call in the file. Keep all exports, outputs and errors identical. Only edit ledger.mjs."
+  }
+]

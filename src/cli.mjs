@@ -2,9 +2,11 @@
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createStarterConfig, loadConfig, variantAgents } from './lib/config.mjs';
+import { runBenchmark } from './lib/benchmark.mjs';
+import { renderBenchmark } from './lib/benchmark-summary.mjs';
 import { runExperiment } from './lib/engine.mjs';
 import { deliveryFor, deliveryWarning, ISOLATION_ENV, ISOLATION_FLAGS } from './lib/adapters.mjs';
-import { assertGitRepository, currentCommit, pathExistsAtRef } from './lib/git.mjs';
+import { assertGitRepository, codexOverrideWarning, currentCommit, pathExistsAtRef } from './lib/git.mjs';
 import { planAblation, runAblation } from './lib/ablation.mjs';
 import { aggregateReports, loadReports, writeAggregate } from './lib/aggregate.mjs';
 import { renderAblationPlan, renderAblationTerminal, renderAggregateTerminal, renderReport, renderTerminalReport, reportKind } from './lib/reporter.mjs';
@@ -21,6 +23,7 @@ Usage
                      [--sections "A,B"] [--task name] [--attempts n] [--seed n]
                      [--dry-run] [--keep-worktrees] [--report-dir path] [--json]
   contexttest aggregate <report.json> <report.json>... [--out dir] [--json]
+  contexttest benchmark [--live codex|claude --model id] [--attempts n] [--json]
   contexttest doctor [--config path]
   contexttest report <report.json> [--output report.html]
   contexttest --version
@@ -161,11 +164,19 @@ async function doctor(flags) {
     }
     for (const provider of [...new Set(agents.map((agent) => agent.provider))]) {
       const delivery = deliveryFor(provider, loaded.config.instructionFile ?? 'AGENTS.md');
-      if (delivery.method === 'native') checks.push({ name: 'delivery', pass: true, detail: `${delivery.file} is loaded natively by ${provider}` });
+      const refs = [...new Set(loaded.config.tasks.map((task) => task.ref ?? loaded.config.baseRef ?? 'HEAD'))];
+      if (delivery.method === 'native') {
+        const warnings = [];
+        if (repository && provider === 'codex') for (const ref of refs) {
+          const warning = await codexOverrideWarning(repository, ref, delivery.file);
+          if (warning) warnings.push(`${ref}: ${warning}`);
+        }
+        if (delivery.file.includes('/')) warnings.push(`Trials start at the repository root. Verify that the task reaches the directory containing ${delivery.file}.`);
+        checks.push({ name: 'delivery', pass: true, warn: warnings.length > 0, detail: warnings.join(' ') || `${delivery.file} is loaded natively by ${provider}` });
+      }
       if (delivery.method === 'unverified') checks.push({ name: 'delivery', pass: true, warn: true, detail: deliveryWarning(provider, delivery) });
       if (delivery.method === 'bridged') {
-        checks.push({ name: 'delivery', pass: true, warn: true, detail: `Claude Code does not read ${delivery.file}; every arm gets ${delivery.bridgedVia} so the treatment reaches it, and an arm without instructions gets an empty ${delivery.file} so the import never dangles` });
-        const refs = [...new Set(loaded.config.tasks.map((task) => task.ref ?? loaded.config.baseRef ?? 'HEAD'))];
+        checks.push({ name: 'delivery', pass: true, warn: true, detail: `Claude Code can skip ${delivery.file} depending on version and settings. Every arm gets ${delivery.bridgedVia} so the treatment reaches it, and an arm without instructions gets an empty ${delivery.file} so the import never dangles` });
         if (repository) for (const ref of refs) {
           if (await pathExistsAtRef(repository, ref, delivery.bridge)) checks.push({ name: 'delivery', pass: true, warn: true, detail: `${ref} already has ${delivery.bridge}: its rules reach every arm, including the one without instructions, and ContextTest adds the import to it` });
         }
@@ -213,6 +224,15 @@ async function main() {
   if (flags.version || command === 'version') return log(VERSION);
   if (flags.help || !command || command === 'help') return log(HELP.trim());
   if (command === 'init') return init(flags);
+  if (command === 'benchmark') {
+    if (positional.length > 1 || Object.keys(flags).some(key => !['live', 'model', 'attempts', 'json'].includes(key))) throw new Error('Unexpected benchmark arguments. See --help.');
+    const provider = valueFlag(flags, 'live');
+    if (provider !== undefined && !['codex', 'claude'].includes(provider)) throw new Error('Set --live to codex or claude.');
+    const report = await runBenchmark({ provider, model: valueFlag(flags, 'model'), attempts: integerFlag(flags, 'attempts'), onEvent: progress(flags) });
+    log(flags.json ? JSON.stringify(report) : renderBenchmark(report));
+    if (report.mode === 'offline' && report.trials.some(t => !t.passed)) process.exitCode = 1;
+    return;
+  }
   if (command === 'run') return run(flags);
   if (command === 'ablate') return ablate(flags);
   if (command === 'aggregate') return aggregate(positional, flags);

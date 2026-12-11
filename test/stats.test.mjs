@@ -32,6 +32,24 @@ test('candidate wins on a material pass-rate improvement', () => {
   assert.equal(comparison.signal, 'directional');
 });
 
+test('exact threshold changes survive floating point rounding in either direction', () => {
+  const baseline = { attempts: 10, passRate: 0.8, meanAssertionScore: 0.95 };
+  const candidate = { attempts: 10, passRate: 0.9, meanAssertionScore: 0.96 };
+  assert.equal(compareVariants(baseline, candidate).winner, 'candidate');
+  assert.equal(compareVariants(candidate, baseline).winner, 'baseline');
+  assert.equal(compareVariants(baseline, { ...baseline, meanAssertionScore: 0.90 }).basis, 'adherence');
+  assert.equal(compareVariants(baseline, { ...baseline, passRate: 0.89999 }).winner, 'tie');
+});
+
+test('pass/fail significance cannot establish an opposite adherence verdict', () => {
+  const baseline = { attempts: 100, passRate: 0.8, meanAssertionScore: 0.81 };
+  const candidate = { attempts: 100, passRate: 0.72, meanAssertionScore: 0.9 };
+  const comparison = compareVariants(baseline, candidate, { pValue: exactPairedPValue(8, 0) });
+  assert.equal(comparison.basis, 'adherence');
+  assert.equal(comparison.signal, 'directional');
+  assert.equal(comparison.statisticallySignificant, true);
+});
+
 test('duration breaks an otherwise equal tie only when material', () => {
   const baseline = { attempts: 10, passRate: 1, meanAssertionScore: 1, medianDurationMs: 100 };
   const candidate = { attempts: 10, passRate: 1, meanAssertionScore: 1, medianDurationMs: 70 };

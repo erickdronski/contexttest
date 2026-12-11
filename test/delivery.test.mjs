@@ -182,11 +182,21 @@ test('a missing agent executable invalidates the experiment', { skip }, async ()
   );
 });
 
+test('Codex cannot silently test an AGENTS.md hidden by a sibling override', async () => {
+  const root = await repository({ 'AGENTS.override.md': 'Use a different policy.\n' });
+  const config = claudeConfig(process.execPath, { provider: 'codex' });
+  await writeFile(path.join(root, 'contexttest.json'), JSON.stringify(config));
+  const { stdout } = await exec(process.execPath, [cli, 'doctor'], { cwd: root });
+  assert.match(stdout, /! delivery +HEAD.*AGENTS\.override\.md.*takes precedence/);
+  await assert.rejects(runExperiment({ config, root }), /AGENTS\.override\.md.*takes precedence/);
+  assert.equal(await readFile(path.join(root, 'AGENTS.override.md'), 'utf8'), 'Use a different policy.\n');
+});
+
 test('doctor warns that Claude Code needs a bridge and that a base CLAUDE.md reaches every arm', { skip }, async () => {
   const root = await repository({ 'CLAUDE.md': '# Shared rules\n' });
   await writeFile(path.join(root, 'contexttest.json'), `${JSON.stringify(claudeConfig(await fakeClaude()), null, 2)}\n`);
   const { stdout } = await exec(process.execPath, [cli, 'doctor'], { cwd: root });
-  assert.match(stdout, /! delivery +Claude Code does not read AGENTS\.md; every arm gets CLAUDE\.md @import so the treatment reaches it, and an arm without instructions gets an empty AGENTS\.md/);
+  assert.match(stdout, /! delivery +Claude Code can skip AGENTS\.md depending on version and settings\. Every arm gets CLAUDE\.md @import so the treatment reaches it, and an arm without instructions gets an empty AGENTS\.md/);
   assert.match(stdout, /! delivery +HEAD already has CLAUDE\.md: its rules reach every arm/);
   assert.match(stdout, /! isolation +your user settings, plugins, hooks, and MCP servers load into every trial, and all trials share one auto-memory directory/);
   const isolated = { ...claudeConfig(await fakeClaude(), { isolate: true }) };

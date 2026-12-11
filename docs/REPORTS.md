@@ -48,11 +48,14 @@ The top table answers the quickest questions:
 | Median diff lines | added plus deleted text lines |
 | Median input tokens | provider-reported input usage when available |
 | Median cost | provider-reported or calculated cost when available; otherwise `—` |
+| Cost per accepted change | Total reported USD across successes and failures divided by passing trials. A missing cost or zero passes leaves the rate undefined. Only shown when an arm has a usable rate. |
 | Instruction delivery | how each arm's agent receives the instruction file: `native`, `via CLAUDE.md @import` (bridged for Claude Code; `(empty AGENTS.md)` marks the arm without instructions, whose import resolves to an empty file), or `unverified`; omitted for `command` and `mock` agents |
 
 A warning panel above the table appears whenever ContextTest has a reason to doubt the result—for example an instruction file the agent does not load on its own. Read it before the numbers.
 
-The verdict prioritizes a material task-success difference, then assertion adherence, then duration only when success is equal. It is a practical comparison rule, not a claim of universal superiority.
+The verdict uses a difference of at least 10 percentage points in task success, then at least 5 points in assertion adherence, then at least 15% in median agent duration only when success is equal. The paired p-value and `statisticallySignificant` describe pass/fail outcomes only. Adherence and speed verdicts stay directional at most.
+
+Duration measures the agent process. Reports from version 0.3.2 and earlier included the time to grade its work, so compare timing across versions with care. A timeout fails the trial even if the process exits cleanly. Patch metrics include committed and uncommitted changes relative to the post-setup snapshot. A detected rename counts as one file, with both paths checked against path rules.
 
 Under the reason, the verdict states what differed between the arms, from the `treatment` record: only the instructions, only the agent (naming the providers and models, or the settings that changed), both, or neither. `treatment.differs` lists `instructions` and/or `agent`; `treatment.agentSettings` names every agent setting that differs. Two arms count as the same agent only when every setting matches—each variant's `agent.digest` covers them all. When both instructions and agent change, the report adds a warning: the result cannot be attributed to either one alone.
 
@@ -138,6 +141,9 @@ Every report carries `kind` and `schemaVersion`. A kind's fields can grow within
 | `experiment` | `contexttest run` and the GitHub Action | 1 |
 | `ablation` | `contexttest ablate` | 1 |
 | `aggregate` | `contexttest aggregate` | 1 |
+| `instruction-benchmark` | `contexttest benchmark --json` | 1 |
+
+The [booking-ledger benchmark](../examples/instruction-benchmark/README.md) has three arms. It records the fixture commit, task and grader hashes, instruction hashes, paired comparisons, compact trial results, and resource use per accepted change. Render it with `contexttest report booking.json --output booking.html`. Keep live results separate from scripted offline checks. The two-arm aggregate command intentionally excludes this report kind.
 
 `contexttest report` reads the kind and refuses an unknown kind, or a schema version newer than it understands, rather than rendering something misleading.
 

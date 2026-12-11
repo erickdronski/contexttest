@@ -32,6 +32,12 @@ try {
   const version = (await run(bin, ['--version'])).stdout.trim();
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`Installed CLI returned an invalid version: ${version}`);
 
+  // Run outside a Git checkout so a missing bundled fixture cannot be masked.
+  const benchmark = JSON.parse((await run(bin, ['benchmark', '--json'])).stdout);
+  if (benchmark.mode !== 'offline' || benchmark.trials.length !== 9 || !benchmark.trials.every(t => t.passed)) throw new Error('Installed benchmark failed.');
+  await writeFile(path.join(consumer, 'booking.json'), JSON.stringify(benchmark));
+  await run(bin, ['report', 'booking.json', '--output', 'booking.html']);
+  if (!(await readFile(path.join(consumer, 'booking.html'), 'utf8')).includes('Offline grader check')) throw new Error('Installed benchmark could not render.');
   await run('git', ['init']);
   await run(bin, ['init']);
   await writeFile(path.join(consumer, 'value.txt'), 'original\n');

@@ -20,7 +20,7 @@ export function summarizeTrials(trials) {
   const durations = values(trials, (trial) => trial.durationMs);
   const costs = values(trials, (trial) => trial.usage?.costUsd);
   const diffLines = values(trials, (trial) => trial.diff?.total);
-  const files = values(trials, (trial) => trial.files?.length);
+  const files = values(trials, (trial) => trial.files?.length ?? trial.changedFiles);
   const scores = values(trials, (trial) => trial.score);
   const inputTokens = values(trials, (trial) => trial.usage?.inputTokens);
   const outputTokens = values(trials, (trial) => trial.usage?.outputTokens);
@@ -31,6 +31,9 @@ export function summarizeTrials(trials) {
     passRateInterval: wilsonInterval(successes, trials.length),
     medianDurationMs: median(durations),
     medianCostUsd: median(costs),
+    // Charge every attempt to the successful changes, including failed work.
+    costPerSuccessUsd: successes && costs.length === trials.length && costs.every(cost => cost >= 0)
+      ? costs.reduce((sum, value) => sum + value, 0) / successes : null,
     medianDiffLines: median(diffLines),
     medianChangedFiles: median(files),
     meanAssertionScore: mean(scores),
@@ -72,10 +75,12 @@ export function pairTrials(trials, leftName, rightName) {
   return { pairs: complete.length, leftWins, rightWins, bothPass, bothFail, discordant: leftWins + rightWins, pValue: exactPairedPValue(leftWins, rightWins) };
 }
 
-// Evidence labels depend only on sample size and the exact paired p-value.
-export function signalFor(attempts, pValue) {
+// The paired test concerns pass/fail only. It cannot support a verdict
+// selected by adherence or speed, even when success rates also differ.
+export function signalFor(attempts, pValue, basis = 'success') {
   if (attempts < 3) return 'anecdotal';
   if (attempts < 5) return 'early';
+  if (basis !== 'success') return 'directional';
   if (pValue !== null && pValue <= 0.01) return 'strong';
   if (pValue !== null && pValue <= 0.05) return 'convincing';
   return 'directional';
@@ -144,11 +149,11 @@ export function compareVariants(left, right, paired = null, delivery = null) {
   let winner = 'tie';
   let basis = null;
   let reason = 'The variants are effectively tied on the measured outcomes.';
-  if (Math.abs(passDelta) >= 0.1) {
+  if (Math.abs(passDelta) + Number.EPSILON >= 0.1) {
     winner = passDelta > 0 ? 'candidate' : 'baseline';
     basis = 'success';
     reason = `${Math.abs(passDelta * 100).toFixed(0)} percentage-point difference in task success.`;
-  } else if (Math.abs(scoreDelta) >= 0.05) {
+  } else if (Math.abs(scoreDelta) + Number.EPSILON >= 0.05) {
     winner = scoreDelta > 0 ? 'candidate' : 'baseline';
     basis = 'adherence';
     reason = `${Math.abs(scoreDelta * 100).toFixed(0)} percentage-point difference in assertion adherence.`;
@@ -164,7 +169,7 @@ export function compareVariants(left, right, paired = null, delivery = null) {
   const pValue = paired?.pValue ?? null;
   // A comparison whose treatment probably never reached the agent cannot earn
   // a confident label, whatever its p-value says.
-  const signal = delivery?.status === 'doubtful' ? 'doubtful' : signalFor(attempts, pValue);
+  const signal = delivery?.status === 'doubtful' ? 'doubtful' : signalFor(attempts, pValue, basis);
   const deliveryFields = delivery ? { treatmentDelivery: delivery.status, deliveryCheck: delivery } : {};
   return { winner, basis, reason, passRateDelta: passDelta, assertionScoreDelta: scoreDelta, signal, minimumAttempts: attempts, paired, pValue, statisticallySignificant: pValue !== null && pValue <= 0.05, ...deliveryFields };
 }

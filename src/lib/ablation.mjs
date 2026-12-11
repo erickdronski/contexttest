@@ -99,7 +99,7 @@ export function analyzeAblation({ arms, tasks, taskRefs = {}, provider }) {
     const decided = basis === 'success' || basis === 'adherence';
     effect.reading = !decided ? 'no clear effect' : winner === 'candidate' ? 'helps' : 'hurts';
     effect.adjustedPValue = adjusted[index];
-    effect.signal = signal === 'doubtful' ? 'doubtful' : signalFor(minimumAttempts, adjusted[index]);
+    effect.signal = signal === 'doubtful' ? 'doubtful' : signalFor(minimumAttempts, adjusted[index], basis);
   }
   return { arms: summarized, effects };
 }

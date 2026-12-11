@@ -20,14 +20,20 @@ function validateSource({ path, report }) {
   if (kind !== 'experiment') throw new Error(`${path} is an ${kind} report; aggregate pools experiment reports from \`contexttest run\`.`);
   const complete = Array.isArray(report.variants) && report.variants.length === 2
     && report.variants.every((variant) => typeof variant?.name === 'string' && Array.isArray(variant.trials) && variant.trials.every((trial) => typeof trial?.task === 'string' && Number.isInteger(trial.attempt) && typeof trial.passed === 'boolean'))
-    && Array.isArray(report.tasks) && typeof report.runId === 'string';
+    && Array.isArray(report.tasks) && typeof report.runId === 'string' && report.runId.trim().length > 0;
   if (!complete) throw new Error(`${path} is not a complete experiment report: it needs two variants with trials, a task list, and a runId.`);
   const names = report.variants.map((variant) => variant.name);
   if (names.some((name) => !name) || new Set(names).size !== 2) throw new Error(`${path} must name two distinct variants.`);
   if (!report.tasks.length || report.tasks.some((task) => typeof task !== 'string' || !task) || new Set(report.tasks).size !== report.tasks.length) throw new Error(`${path} must contain distinct, non-empty task names.`);
   const identities = report.variants.map((variant) => {
     const seen = new Set();
+    const planned = report.experiment?.attemptsPerVariant;
+    if (planned !== undefined && (!Number.isSafeInteger(planned) || planned < 1 || variant.trials.length !== planned * report.tasks.length)) {
+      throw new Error(`${path} expected ${planned} attempts for every task in ${variant.name}. Check for incomplete reports.`);
+    }
     for (const trial of variant.trials) {
+      if (trial.timedOut && trial.passed) throw new Error(`${path} marks a trial that timed out as passed. Rerun the experiment before pooling.`);
+      if (planned !== undefined && trial.attempt > planned) throw new Error(`${path} has a trial beyond the planned ${planned} attempts.`);
       if (trial.variant !== variant.name || !report.tasks.includes(trial.task) || !Number.isSafeInteger(trial.attempt) || trial.attempt < 1) throw new Error(`${path} has an invalid trial identity in variant ${variant.name}; trials must name their containing variant, a declared task, and a positive safe-integer attempt.`);
       const startFailure = agentStartFailure(variant.agent ?? report.agent ?? {}, { ...trial, code: trial.exitCode });
       if (startFailure) throw new Error(`${path} contains an invalid trial for ${variant.name}, ${trial.task} / ${trial.attempt}: ${startFailure}`);

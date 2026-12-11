@@ -1,4 +1,4 @@
-import { copyFile, lstat, mkdir, readFile, readlink, realpath, rm, unlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readlink, realpath, rm, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { exists, isPathInside, runProcess } from './utils.mjs';
 
@@ -60,7 +60,7 @@ export async function readVariantInstructions({ root, variant }) {
   return readFile(await resolveVariantSource(root, variant.source));
 }
 
-export async function applyVariant({ root, worktree, instructionFile, variant }) {
+export async function applyVariant({ root, worktree, instructionFile, variant, sourceBytes }) {
   const destination = path.resolve(worktree, instructionFile);
   if (!isPathInside(worktree, destination)) throw new Error(`instructionFile escapes the worktree: ${instructionFile}`);
   await mkdir(path.dirname(destination), { recursive: true });
@@ -69,13 +69,10 @@ export async function applyVariant({ root, worktree, instructionFile, variant })
   const destinationDetails = await detailsOrNull(destination);
   if (variant.disabled) {
     if (destinationDetails) await unlink(destination);
-  } else if (variant.source) {
-    const source = await resolveVariantSource(root, variant.source);
-    if (destinationDetails?.isSymbolicLink()) throw new Error(`Refusing symlinked instruction destination: ${instructionFile}`);
-    await copyFile(source, destination);
   } else {
     if (destinationDetails?.isSymbolicLink()) throw new Error(`Refusing symlinked instruction destination: ${instructionFile}`);
-    await writeFile(destination, variant.content, 'utf8');
+    const content = sourceBytes ?? await readVariantInstructions({ root, variant });
+    await writeFile(destination, content);
   }
 }
 
@@ -112,44 +109,57 @@ export async function pathExistsAtRef(repository, ref, file) {
   return result.code === 0;
 }
 
+// Codex discovers at most one instruction file per directory. Check the
+// actual task revision, which can differ from the current checkout.
+export async function codexOverrideWarning(repository, ref, instructionFile) {
+  const file = path.posix.normalize(instructionFile.replaceAll('\\', '/'));
+  if (path.posix.basename(file) !== 'AGENTS.md') return null;
+  const override = path.posix.join(path.posix.dirname(file), 'AGENTS.override.md');
+  const result = await git(['cat-file', 'blob', `${ref}:${override}`], repository, { allowFailure: true });
+  if (result.code !== 0 || !result.stdout.trim()) return null;
+  return `${override} takes precedence over ${file} in Codex. Set instructionFile to ${override} or choose a base without that override.`;
+}
+
 export async function snapshotTrialBaseline(worktree) {
   await git(['add', '--all'], worktree);
   const staged = await git(['diff', '--cached', '--quiet'], worktree, { allowFailure: true });
-  if (staged.code === 0) return;
+  if (staged.code === 0) return currentCommit(worktree);
   const env = {
     ...process.env,
     GIT_AUTHOR_NAME: 'ContextTest', GIT_AUTHOR_EMAIL: 'contexttest@localhost',
     GIT_COMMITTER_NAME: 'ContextTest', GIT_COMMITTER_EMAIL: 'contexttest@localhost',
   };
   await git(['-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', 'contexttest: establish trial baseline'], worktree, { env });
+  return currentCommit(worktree);
 }
 
-export async function changedFiles(worktree) {
-  const result = await git(['status', '--porcelain=v1', '-z', '--untracked-files=all'], worktree);
-  const entries = result.stdout.split('\0');
-  const files = [];
-  for (let index = 0; index < entries.length; index += 1) {
-    const entry = entries[index];
-    if (!entry) continue;
-    const status = entry.slice(0, 2);
-    const file = entry.slice(3);
-    if (file) files.push(file);
-    if (/[RC]/.test(status)) index += 1;
-  }
-  return [...new Set(files)].sort();
-}
-
-export async function diffStats(worktree) {
-  const tracked = await git(['diff', '--numstat', 'HEAD'], worktree);
-  const untracked = await git(['ls-files', '--others', '--exclude-standard'], worktree);
+// Measure the agent's final patch against the pre-agent commit even when the
+// agent made commits. Count a rename once, but enforce path rules on both ends.
+export async function measureChanges(worktree, baseline = 'HEAD') {
+  const tracked = await git(['diff', '--numstat', '-z', '--find-renames', baseline, '--'], worktree);
+  const untracked = await git(['ls-files', '--others', '--exclude-standard', '-z'], worktree);
+  const files = new Set();
+  const renamedFrom = [];
   let additions = 0;
   let deletions = 0;
-  for (const line of tracked.stdout.trim().split('\n').filter(Boolean)) {
-    const [add, del] = line.split('\t');
-    additions += Number(add) || 0;
-    deletions += Number(del) || 0;
+  const records = tracked.stdout.split('\0');
+  for (let index = 0; index < records.length - 1; index += 1) {
+    const entry = records[index];
+    const first = entry.indexOf('\t');
+    const second = entry.indexOf('\t', first + 1);
+    if (first < 0 || second < 0) throw new Error('Incomplete Git diff statistics.');
+    additions += Number(entry.slice(0, first)) || 0;
+    deletions += Number(entry.slice(first + 1, second)) || 0;
+    // With -z a rename has an empty pathname followed by two NUL-delimited names.
+    const file = entry.slice(second + 1);
+    if (file) files.add(file);
+    else {
+      renamedFrom.push(records[++index]);
+      files.add(records[++index]);
+    }
   }
-  for (const file of untracked.stdout.trim().split('\n').filter(Boolean)) {
+  for (const file of untracked.stdout.split('\0').filter(Boolean)) {
+    files.add(file);
     try {
       const target = path.join(worktree, file);
       if ((await lstat(target)).isSymbolicLink()) continue;
@@ -159,7 +169,11 @@ export async function diffStats(worktree) {
       additions += text ? text.split('\n').length - (text.endsWith('\n') ? 1 : 0) : 0;
     } catch { /* Unreadable and binary files still count as changed files, but not text lines. */ }
   }
-  return { additions, deletions, total: additions + deletions };
+  return {
+    files: [...files].sort(),
+    paths: [...new Set([...files, ...renamedFrom])].sort(),
+    diff: { additions, deletions, total: additions + deletions },
+  };
 }
 
 export async function currentCommit(root, ref = 'HEAD') {

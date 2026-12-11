@@ -5,11 +5,11 @@ import { mkdtemp, readFile, rename, symlink, unlink, writeFile } from 'node:fs/p
 import { promisify } from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
-import { applyDeliveryBridge, applyVariant, changedFiles, createWorktree, diffStats, removeWorktree } from '../src/lib/git.mjs';
+import { applyDeliveryBridge, applyVariant, createWorktree, measureChanges, removeWorktree } from '../src/lib/git.mjs';
 
 const exec = promisify(execFile);
 
-test('changedFiles reports a rename once and diffStats counts text lines accurately', async () => {
+test('a rename counts once and text lines are counted accurately', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'contexttest-git-'));
   const env = { ...process.env, GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com' };
   await exec('git', ['init'], { cwd: root, env });
@@ -19,8 +19,8 @@ test('changedFiles reports a rename once and diffStats counts text lines accurat
   await rename(path.join(root, 'before.txt'), path.join(root, 'after.txt'));
   await exec('git', ['add', '--all'], { cwd: root, env });
   await writeFile(path.join(root, 'new.txt'), 'one\ntwo\n');
-  assert.deepEqual(await changedFiles(root), ['after.txt', 'new.txt']);
-  const diff = await diffStats(root);
+  const { files, diff } = await measureChanges(root);
+  assert.deepEqual(files, ['after.txt', 'new.txt']);
   assert.equal(diff.additions, 2);
   assert.equal(diff.deletions, 0);
   assert.equal(diff.total, 2);
@@ -34,8 +34,9 @@ test('binary untracked files do not invent text line counts', async () => {
   await exec('git', ['add', '.'], { cwd: root, env });
   await exec('git', ['commit', '-m', 'fixture'], { cwd: root, env });
   await writeFile(path.join(root, 'asset.bin'), Buffer.from([0, 1, 2, 3]));
-  assert.equal((await diffStats(root)).total, 0);
-  assert.deepEqual(await changedFiles(root), ['asset.bin']);
+  const { files, diff } = await measureChanges(root);
+  assert.equal(diff.total, 0);
+  assert.deepEqual(files, ['asset.bin']);
 });
 
 test('variant files cannot traverse symlinks outside trusted roots', { skip: process.platform === 'win32' }, async () => {
