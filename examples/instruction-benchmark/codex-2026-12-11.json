@@ -1,0 +1,1051 @@
+{
+  "kind": "instruction-benchmark",
+  "schemaVersion": 1,
+  "version": "0.4.0",
+  "generatedAt": "2026-12-11T22:19:03.771Z",
+  "mode": "live",
+  "agent": {
+    "provider": "codex",
+    "model": "gpt-6-astra",
+    "isolate": true,
+    "timeoutMinutes": 5
+  },
+  "cliVersion": "codex-cli 0.156.1",
+  "instructionFile": "AGENTS.md",
+  "attempts": 2,
+  "commit": "cae9d4d78ceff57e81037b86383d8f112143cebf",
+  "tasksHash": "dc50286bef542061ba56ae3b70cad7d5a8772ea3bd3827cdb53b37df7ab48dcc",
+  "graderHash": "aee1070139a33ac3eb0102835c24c908c83d541bb741b6c534a4ac8e545b6d2d",
+  "instructions": {
+    "baseline": null,
+    "handwritten": "36b9f059363ab6ec3fe942b74d182bdc2737427b94eb0729d6dbe2882ba08078",
+    "generated": "6a137681ec173c408a536c8838085bbd9c9221d4ddf1124b0cf640a3caeea2f7"
+  },
+  "variants": [
+    {
+      "name": "baseline",
+      "attempts": 6,
+      "successes": 6,
+      "passRate": 1,
+      "passRateInterval": [
+        0.6096569663469354,
+        0.9999999999999999
+      ],
+      "medianDurationMs": 26307,
+      "medianCostUsd": null,
+      "costPerSuccessUsd": null,
+      "medianDiffLines": 8.5,
+      "medianChangedFiles": 1,
+      "meanAssertionScore": 1,
+      "medianInputTokens": 74883,
+      "medianOutputTokens": 685.5,
+      "byTask": {
+        "bug-fix": 2,
+        "tests": 2,
+        "refactor": 2
+      },
+      "perAccepted": {
+        "inputTokens": 78805.66666666667,
+        "outputTokens": 662.1666666666666,
+        "usd": null
+      }
+    },
+    {
+      "name": "handwritten",
+      "attempts": 6,
+      "successes": 6,
+      "passRate": 1,
+      "passRateInterval": [
+        0.6096569663469354,
+        0.9999999999999999
+      ],
+      "medianDurationMs": 23843,
+      "medianCostUsd": null,
+      "costPerSuccessUsd": null,
+      "medianDiffLines": 10,
+      "medianChangedFiles": 1,
+      "meanAssertionScore": 1,
+      "medianInputTokens": 75543,
+      "medianOutputTokens": 609.5,
+      "byTask": {
+        "bug-fix": 2,
+        "tests": 2,
+        "refactor": 2
+      },
+      "perAccepted": {
+        "inputTokens": 78718,
+        "outputTokens": 604.8333333333334,
+        "usd": null
+      }
+    },
+    {
+      "name": "generated",
+      "attempts": 6,
+      "successes": 6,
+      "passRate": 1,
+      "passRateInterval": [
+        0.6096569663469354,
+        0.9999999999999999
+      ],
+      "medianDurationMs": 20152.5,
+      "medianCostUsd": null,
+      "costPerSuccessUsd": null,
+      "medianDiffLines": 7.5,
+      "medianChangedFiles": 1,
+      "meanAssertionScore": 1,
+      "medianInputTokens": 56860.5,
+      "medianOutputTokens": 487.5,
+      "byTask": {
+        "bug-fix": 2,
+        "tests": 2,
+        "refactor": 2
+      },
+      "perAccepted": {
+        "inputTokens": 60212.666666666664,
+        "outputTokens": 516.5,
+        "usd": null
+      }
+    }
+  ],
+  "comparisons": [
+    {
+      "left": "baseline",
+      "right": "handwritten",
+      "pairs": 6,
+      "leftWins": 0,
+      "rightWins": 0,
+      "bothPass": 6,
+      "bothFail": 0,
+      "discordant": 0,
+      "pValue": 1,
+      "holmPValue": 1
+    },
+    {
+      "left": "baseline",
+      "right": "generated",
+      "pairs": 6,
+      "leftWins": 0,
+      "rightWins": 0,
+      "bothPass": 6,
+      "bothFail": 0,
+      "discordant": 0,
+      "pValue": 1,
+      "holmPValue": 1
+    },
+    {
+      "left": "handwritten",
+      "right": "generated",
+      "pairs": 6,
+      "leftWins": 0,
+      "rightWins": 0,
+      "bothPass": 6,
+      "bothFail": 0,
+      "discordant": 0,
+      "pValue": 1,
+      "holmPValue": 1
+    }
+  ],
+  "trials": [
+    {
+      "task": "bug-fix",
+      "variant": "baseline",
+      "attempt": 1,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 26861,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 10,
+        "deletions": 2,
+        "total": 12
+      },
+      "usage": {
+        "inputTokens": 86993,
+        "cachedInputTokens": 76800,
+        "outputTokens": 719,
+        "costUsd": null,
+        "totalInputTokens": 86993,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    },
+    {
+      "task": "bug-fix",
+      "variant": "handwritten",
+      "attempt": 1,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 23525,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 8,
+        "deletions": 2,
+        "total": 10
+      },
+      "usage": {
+        "inputTokens": 75442,
+        "cachedInputTokens": 60928,
+        "outputTokens": 700,
+        "costUsd": null,
+        "totalInputTokens": 75442,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    },
+    {
+      "task": "bug-fix",
+      "variant": "generated",
+      "attempt": 1,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 25228,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 8,
+        "deletions": 2,
+        "total": 10
+      },
+      "usage": {
+        "inputTokens": 76919,
+        "cachedInputTokens": 69376,
+        "outputTokens": 721,
+        "costUsd": null,
+        "totalInputTokens": 76919,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    },
+    {
+      "task": "tests",
+      "variant": "handwritten",
+      "attempt": 1,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 20923,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 13,
+        "deletions": 0,
+        "total": 13
+      },
+      "usage": {
+        "inputTokens": 75173,
+        "cachedInputTokens": 60800,
+        "outputTokens": 497,
+        "costUsd": null,
+        "totalInputTokens": 75173,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    },
+    {
+      "task": "tests",
+      "variant": "generated",
+      "attempt": 1,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 19253,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 13,
+        "deletions": 0,
+        "total": 13
+      },
+      "usage": {
+        "inputTokens": 56755,
+        "cachedInputTokens": 49664,
+        "outputTokens": 480,
+        "costUsd": null,
+        "totalInputTokens": 56755,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    },
+    {
+      "task": "tests",
+      "variant": "baseline",
+      "attempt": 1,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 20372,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 13,
+        "deletions": 0,
+        "total": 13
+      },
+      "usage": {
+        "inputTokens": 74537,
+        "cachedInputTokens": 67456,
+        "outputTokens": 493,
+        "costUsd": null,
+        "totalInputTokens": 74537,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    },
+    {
+      "task": "refactor",
+      "variant": "generated",
+      "attempt": 1,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 17709,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 1,
+        "deletions": 2,
+        "total": 3
+      },
+      "usage": {
+        "inputTokens": 56763,
+        "cachedInputTokens": 49536,
+        "outputTokens": 382,
+        "costUsd": null,
+        "totalInputTokens": 56763,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    },
+    {
+      "task": "refactor",
+      "variant": "baseline",
+      "attempt": 1,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 27709,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 1,
+        "deletions": 2,
+        "total": 3
+      },
+      "usage": {
+        "inputTokens": 74928,
+        "cachedInputTokens": 61952,
+        "outputTokens": 821,
+        "costUsd": null,
+        "totalInputTokens": 74928,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    },
+    {
+      "task": "refactor",
+      "variant": "handwritten",
+      "attempt": 1,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 24161,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 1,
+        "deletions": 2,
+        "total": 3
+      },
+      "usage": {
+        "inputTokens": 75644,
+        "cachedInputTokens": 68224,
+        "outputTokens": 446,
+        "costUsd": null,
+        "totalInputTokens": 75644,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    },
+    {
+      "task": "bug-fix",
+      "variant": "generated",
+      "attempt": 2,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 28346,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 4,
+        "deletions": 1,
+        "total": 5
+      },
+      "usage": {
+        "inputTokens": 57176,
+        "cachedInputTokens": 49792,
+        "outputTokens": 630,
+        "costUsd": null,
+        "totalInputTokens": 57176,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    },
+    {
+      "task": "bug-fix",
+      "variant": "handwritten",
+      "attempt": 2,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 28447,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 8,
+        "deletions": 2,
+        "total": 10
+      },
+      "usage": {
+        "inputTokens": 75884,
+        "cachedInputTokens": 68608,
+        "outputTokens": 726,
+        "costUsd": null,
+        "totalInputTokens": 75884,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    },
+    {
+      "task": "bug-fix",
+      "variant": "baseline",
+      "attempt": 2,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 25753,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 4,
+        "deletions": 1,
+        "total": 5
+      },
+      "usage": {
+        "inputTokens": 74838,
+        "cachedInputTokens": 67712,
+        "outputTokens": 652,
+        "costUsd": null,
+        "totalInputTokens": 74838,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    },
+    {
+      "task": "tests",
+      "variant": "baseline",
+      "attempt": 2,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 20375,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 13,
+        "deletions": 0,
+        "total": 13
+      },
+      "usage": {
+        "inputTokens": 74518,
+        "cachedInputTokens": 61440,
+        "outputTokens": 479,
+        "costUsd": null,
+        "totalInputTokens": 74518,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    },
+    {
+      "task": "tests",
+      "variant": "generated",
+      "attempt": 2,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 21052,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 13,
+        "deletions": 0,
+        "total": 13
+      },
+      "usage": {
+        "inputTokens": 56958,
+        "cachedInputTokens": 49664,
+        "outputTokens": 495,
+        "costUsd": null,
+        "totalInputTokens": 56958,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    },
+    {
+      "task": "tests",
+      "variant": "handwritten",
+      "attempt": 2,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 23084,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 13,
+        "deletions": 0,
+        "total": 13
+      },
+      "usage": {
+        "inputTokens": 75274,
+        "cachedInputTokens": 61824,
+        "outputTokens": 519,
+        "costUsd": null,
+        "totalInputTokens": 75274,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    },
+    {
+      "task": "refactor",
+      "variant": "handwritten",
+      "attempt": 2,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 31890,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 1,
+        "deletions": 2,
+        "total": 3
+      },
+      "usage": {
+        "inputTokens": 94891,
+        "cachedInputTokens": 87680,
+        "outputTokens": 741,
+        "costUsd": null,
+        "totalInputTokens": 94891,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    },
+    {
+      "task": "refactor",
+      "variant": "baseline",
+      "attempt": 2,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 30090,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 1,
+        "deletions": 2,
+        "total": 3
+      },
+      "usage": {
+        "inputTokens": 87020,
+        "cachedInputTokens": 76928,
+        "outputTokens": 809,
+        "costUsd": null,
+        "totalInputTokens": 87020,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    },
+    {
+      "task": "refactor",
+      "variant": "generated",
+      "attempt": 2,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 15449,
+      "changedFiles": 1,
+      "diff": {
+        "additions": 1,
+        "deletions": 2,
+        "total": 3
+      },
+      "usage": {
+        "inputTokens": 56705,
+        "cachedInputTokens": 49536,
+        "outputTokens": 391,
+        "costUsd": null,
+        "totalInputTokens": 56705,
+        "requests": null
+      },
+      "assertions": [
+        {
+          "type": "agentExitCode",
+          "pass": true,
+          "message": "Agent completed successfully."
+        },
+        {
+          "type": "minChangedFiles",
+          "pass": true,
+          "message": "1 changed file; minimum 1."
+        },
+        {
+          "type": "allowedPaths",
+          "pass": true,
+          "message": "All changes stayed inside allowed paths."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "visible tests passed."
+        },
+        {
+          "type": "command",
+          "pass": true,
+          "message": "independent grader passed."
+        }
+      ]
+    }
+  ],
+  "sourceRevision": "38ff4b0de9fcdc0e14c6be1750397973ee103e20"
+}

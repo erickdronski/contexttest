@@ -5,6 +5,37 @@ test and refactor a deposit calculation. Compare the same three tasks with no
 project instructions, a [handwritten file](handwritten.md) and [AgentSmith
 output](generated.md). Read the [prediction](HYPOTHESIS.md) before the results.
 
+## Live Codex result · December 11, 2026
+
+All 18 changes passed. With this model and these explicit prompts, the three
+tasks left no room to improve the pass rate. The [original prediction](HYPOTHESIS.md)
+also expected extra guidance to raise input usage. Observed input per accepted
+change was lower in the generated arm. This small run cannot establish a
+savings rate or explain the difference.
+
+| Project instructions | Fix | Tests | Refactor | Input tokens per acceptance | Output tokens per acceptance |
+|---|---:|---:|---:|---:|---:|
+| None | 2/2 | 2/2 | 2/2 | 78,806 | 662 |
+| Handwritten | 2/2 | 2/2 | 2/2 | 78,718 | 605 |
+| AgentSmith | 2/2 | 2/2 | 2/2 | 60,213 | 517 |
+
+Every paired comparison had six ties, exact and Holm-adjusted p = 1. Codex CLI
+0.156.1 ran `gpt-6-astra`. Input counts include cached tokens. The provider did
+not report USD. A pass means the programmed assertions succeeded. The trials
+do not prove equivalence or human acceptance. A useful follow-up would include
+ambiguous tasks with conventions absent from the prompt.
+
+[Trial data](codex-2026-12-11.json) · [Harness at collection](https://github.com/erickdronski/contexttest/tree/38ff4b0de9fcdc0e14c6be1750397973ee103e20) · [Design committed before collection](https://github.com/erickdronski/contexttest/tree/431ab9a5e540f6929fccda01472dd7d7a568616a/examples/instruction-benchmark)
+
+The release recomputed the summary from the recorded trials. The fixture,
+prompts, grader and outcomes stayed fixed. The AgentSmith v0.4.0 tag regenerated
+the same instruction bytes. To read the evidence without running trials, use
+the CLI from the root of this repository.
+
+```sh
+contexttest report examples/instruction-benchmark/codex-2026-12-11.json --output recorded.html
+```
+
 ## Try the graders without a model
 
 With Git and Node 20.11 or newer, use the installed CLI from any directory.

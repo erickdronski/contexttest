@@ -93,6 +93,8 @@ measure whether a proposed change improves task completion.
 
 ## Compare handwritten and generated instructions
 
+All [18 live Codex trials](examples/instruction-benchmark/README.md#live-codex-result--december-11-2026) passed, including the baseline. The example shows how to interpret a tie and compare token use.
+
 Run `contexttest benchmark` to check nine scripted changes on a small booking ledger. The [walkthrough](examples/instruction-benchmark/README.md) covers three tasks, three instruction sets and the separate command for a live model. The graders check revenue after cancellations, whether a new test catches two wrong implementations and whether a refactor preserves the API. Missing cost data stays blank. When a provider reports costs, the rate per accepted change includes unsuccessful attempts.
 
 ## How it works

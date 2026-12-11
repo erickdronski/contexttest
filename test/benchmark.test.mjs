@@ -89,3 +89,22 @@ test('offline mode runs all nine independent checks and renders a portable repor
   assert.doesNotMatch(renderReport(live), /<unsafe>/);
   assert.throws(() => renderReport({ ...report, trials: report.trials.slice(1) }), /Incomplete/);
 });
+
+test('published Codex observation counts and hashes reproduce from the compact trials', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { createHash } = await import('node:crypto');
+  const directory = path.resolve(import.meta.dirname, '../examples/instruction-benchmark');
+  const recorded = JSON.parse(await readFile(path.join(directory, 'codex-2026-12-11.json'), 'utf8'));
+  assert.equal(recorded.mode, 'live');
+  assert.equal(recorded.trials.length, 18);
+  assert.ok(recorded.trials.every(t => t.usage.totalInputTokens > 0 && t.usage.outputTokens > 0 &&
+    t.passed === t.assertions.every(a => a.pass) && t.assertions.length === 5));
+  const summary = benchmarkSummary(recorded.trials, tasks, recorded.attempts);
+  assert.deepEqual(summary.variants, recorded.variants);
+  assert.deepEqual(summary.comparisons, recorded.comparisons);
+  const digest = async name => createHash('sha256').update(await readFile(path.join(directory, name))).digest('hex');
+  assert.equal(await digest('tasks.json'), recorded.tasksHash);
+  assert.equal(await digest('grade.mjs'), recorded.graderHash);
+  for (const name of names.slice(1)) assert.equal(await digest(name + '.md'), recorded.instructions[name]);
+  assert.doesNotMatch(JSON.stringify(recorded), /\/Users\/|\/private\/|stdout|stderr|\.contexttest\/worktrees/);
+});
