@@ -196,7 +196,7 @@ test('doctor warns that Claude Code needs a bridge and that a base CLAUDE.md rea
   const root = await repository({ 'CLAUDE.md': '# Shared rules\n' });
   await writeFile(path.join(root, 'contexttest.json'), `${JSON.stringify(claudeConfig(await fakeClaude()), null, 2)}\n`);
   const { stdout } = await exec(process.execPath, [cli, 'doctor'], { cwd: root });
-  assert.match(stdout, /! delivery +Claude Code does not read AGENTS\.md; every arm gets CLAUDE\.md @import so the treatment reaches it, and an arm without instructions gets an empty AGENTS\.md/);
+  assert.match(stdout, /! delivery +Claude Code can skip AGENTS\.md depending on version and settings\. Every arm gets CLAUDE\.md @import so the treatment reaches it, and an arm without instructions gets an empty AGENTS\.md/);
   assert.match(stdout, /! delivery +HEAD already has CLAUDE\.md: its rules reach every arm/);
   assert.match(stdout, /! isolation +your user settings, plugins, hooks, and MCP servers load into every trial, and all trials share one auto-memory directory/);
   const isolated = { ...claudeConfig(await fakeClaude(), { isolate: true }) };

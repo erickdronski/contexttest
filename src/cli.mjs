@@ -2,7 +2,8 @@
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createStarterConfig, loadConfig, variantAgents } from './lib/config.mjs';
-import { runBenchmark, renderBenchmark } from './lib/benchmark.mjs';
+import { runBenchmark } from './lib/benchmark.mjs';
+import { renderBenchmark } from './lib/benchmark-summary.mjs';
 import { runExperiment } from './lib/engine.mjs';
 import { deliveryFor, deliveryWarning, ISOLATION_ENV, ISOLATION_FLAGS } from './lib/adapters.mjs';
 import { assertGitRepository, codexOverrideWarning, currentCommit, pathExistsAtRef } from './lib/git.mjs';
@@ -175,7 +176,7 @@ async function doctor(flags) {
       }
       if (delivery.method === 'unverified') checks.push({ name: 'delivery', pass: true, warn: true, detail: deliveryWarning(provider, delivery) });
       if (delivery.method === 'bridged') {
-        checks.push({ name: 'delivery', pass: true, warn: true, detail: `Claude Code does not read ${delivery.file}; every arm gets ${delivery.bridgedVia} so the treatment reaches it, and an arm without instructions gets an empty ${delivery.file} so the import never dangles` });
+        checks.push({ name: 'delivery', pass: true, warn: true, detail: `Claude Code can skip ${delivery.file} depending on version and settings. Every arm gets ${delivery.bridgedVia} so the treatment reaches it, and an arm without instructions gets an empty ${delivery.file} so the import never dangles` });
         if (repository) for (const ref of refs) {
           if (await pathExistsAtRef(repository, ref, delivery.bridge)) checks.push({ name: 'delivery', pass: true, warn: true, detail: `${ref} already has ${delivery.bridge}: its rules reach every arm, including the one without instructions, and ContextTest adds the import to it` });
         }

@@ -4,6 +4,18 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-11
+
+### Added
+
+- Compare no instructions, handwritten guidance and an AgentSmith file on the same three booking-ledger tasks. The benchmark includes offline graders, opt-in live trials, paired comparisons with Holm adjustment, portable JSON and standalone HTML.
+- Validate the four historical Claude designs offline and run the pinned replications with explicit opt-in, memory isolation and per-batch evidence checks.
+- Include the cost of unsuccessful attempts when reporting USD per accepted change. Leave it unavailable when costs are incomplete or no changes pass.
+
+### Changed
+
+- Describe the conditional AGENTS.md support in newer Claude Code versions. Use the same import in every arm for consistent delivery across versions.
+
 ### Fixed
 
 - Pin each task commit and instruction source for the entire run. Detect Codex instructions shadowed by a sibling override.

@@ -43,7 +43,7 @@ and versions tested; repeated experiments are needed for broader conclusions.
 
 **Inspect the workflow before installing:** browse the committed [HTML report source](examples/calculator/output/report.html), inspect its [complete JSON evidence](examples/calculator/output/report.json), or follow the [zero-token demonstration](examples/calculator/README.md) to generate a report you can open locally. This deterministic mock-agent demo validates the pipeline; it is not a measurement of a live model.
 
-For real-agent experiments, see [contexttest-findings](https://github.com/erickdronski/contexttest-findings), including hypotheses, reports, limitations, and a published correction.
+For real-agent experiments, see [contexttest-findings](https://github.com/erickdronski/contexttest-findings), including hypotheses, reports, limitations, and a published correction. The [Claude replication guide](docs/CLAUDE-REPLICATION.md) checks all four historical designs offline before any live calls.
 
 The committed **mock-agent demonstration** produces:
 
@@ -90,6 +90,10 @@ measure whether a proposed change improves task completion.
 | **ContextTest** | **Test** it — does the change measurably improve task completion? |
 | [gtm-skills](https://github.com/erickdronski/gtm-skills) | Go-to-market skills for agents, on a tested arithmetic engine |
 | [contexttest-findings](https://github.com/erickdronski/contexttest-findings) | Measured results for common `AGENTS.md` rules, produced with this tool |
+
+## Compare handwritten and generated instructions
+
+Run `contexttest benchmark` to check nine scripted changes on a small booking ledger. The [walkthrough](examples/instruction-benchmark/README.md) covers three tasks, three instruction sets and the separate command for a live model. The graders check revenue after cancellations, whether a new test catches two wrong implementations and whether a refactor preserves the API. Missing cost data stays blank. When a provider reports costs, the rate per accepted change includes unsuccessful attempts.
 
 ## How it works
 
@@ -162,12 +166,12 @@ An experiment means nothing if the treatment never reaches the agent—and agent
 | Agent | Loads on its own | With `instructionFile: "AGENTS.md"`, ContextTest… |
 |---|---|---|
 | Codex | `AGENTS.md` | writes the variant's file; Codex reads it natively |
-| Claude Code | `CLAUDE.md`—**not** `AGENTS.md` | also writes a `CLAUDE.md` containing `@AGENTS.md` into every arm, so Claude Code imports the file under test; the arm without instructions gets an empty `AGENTS.md` |
+| Claude Code | `CLAUDE.md` and [conditional `AGENTS.md` support](https://code.claude.com/docs/en/memory#when-claude-code-reads-agentsmd) since 2.1.277 | also writes a `CLAUDE.md` containing `@AGENTS.md` into every arm, so Claude Code imports the file under test; the arm without instructions gets an empty `AGENTS.md` |
 | `command` | whatever your agent reads | writes the file; delivery is your agent's responsibility |
 
 Codex gives a nonempty sibling `AGENTS.override.md` [precedence over `AGENTS.md`](https://developers.openai.com/codex/guides/agents-md/). The doctor checks the requested refs. A Codex trial stops before agent execution if that override is still present in its committed setup baseline. To compare the overriding rules, set `instructionFile` to `AGENTS.override.md`. A disabled override can expose the underlying `AGENTS.md` in the baseline. Trials start at the repository root, so verify delivery separately for nested files.
 
-Before 0.3.0, Claude Code experiments with the default `AGENTS.md` never delivered the treatment: both arms were identical and every difference was noise. The bridge is now written into every arm, so only the imported file differs. The arm without instructions also gets an empty `AGENTS.md`, so its import resolves to nothing instead of dangling: a canary on Claude Code 2.1.272 showed that a dangling import is not an error, but the model notices the missing file, remarks on it, and spends an extra turn—which would make "no instructions" a treatment of its own. Reports mark that arm's delivery with `emptyTargetForDisabledArm`. The bridge and the empty file are written before the trial baseline and never count as agent changes. A repository that already has a `CLAUDE.md` keeps it in every arm and gains the import line; `contexttest doctor` warns about this, because those rules also reach your baseline.
+Claude Code 2.1.277 and later can fall back to `AGENTS.md` when project Claude files are absent. Settings and parent directories can change what loads. An explicit import keeps delivery consistent with older versions. With a `CLAUDE.md` treatment, check that removing it in the baseline does not expose other instructions. The bridge is now written into every arm, so only the imported file differs. The arm without instructions also gets an empty `AGENTS.md`, so its import resolves to nothing instead of dangling: a canary on Claude Code 2.1.272 showed that a dangling import is not an error, but the model notices the missing file, remarks on it, and spends an extra turn—which would make "no instructions" a treatment of its own. Reports mark that arm's delivery with `emptyTargetForDisabledArm`. The bridge and the empty file are written before the trial baseline and never count as agent changes. A repository that already has a `CLAUDE.md` keeps it in every arm and gains the import line; `contexttest doctor` warns about this, because those rules also reach your baseline.
 
 For any other file name ContextTest cannot know whether the agent reads it, and both `doctor` and the report say so. ContextTest exits without a verdict when Claude Code rejects the model or reports an error before inference, including authentication and quota errors counted as a turn with no model usage. It also recognizes Codex authentication and quota refusals when the full event stream shows no model work. Pooling rejects older reports when their recorded trials show these failures.
 

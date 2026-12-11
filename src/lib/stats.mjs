@@ -31,6 +31,9 @@ export function summarizeTrials(trials) {
     passRateInterval: wilsonInterval(successes, trials.length),
     medianDurationMs: median(durations),
     medianCostUsd: median(costs),
+    // Charge every attempt to the successful changes, including failed work.
+    costPerSuccessUsd: successes && costs.length === trials.length && costs.every(cost => cost >= 0)
+      ? costs.reduce((sum, value) => sum + value, 0) / successes : null,
     medianDiffLines: median(diffLines),
     medianChangedFiles: median(files),
     meanAssertionScore: mean(scores),

@@ -48,6 +48,7 @@ The top table answers the quickest questions:
 | Median diff lines | added plus deleted text lines |
 | Median input tokens | provider-reported input usage when available |
 | Median cost | provider-reported or calculated cost when available; otherwise `—` |
+| Cost per accepted change | Total reported USD across successes and failures divided by passing trials. A missing cost or zero passes leaves the rate undefined. Only shown when an arm has a usable rate. |
 | Instruction delivery | how each arm's agent receives the instruction file: `native`, `via CLAUDE.md @import` (bridged for Claude Code; `(empty AGENTS.md)` marks the arm without instructions, whose import resolves to an empty file), or `unverified`; omitted for `command` and `mock` agents |
 
 A warning panel above the table appears whenever ContextTest has a reason to doubt the result—for example an instruction file the agent does not load on its own. Read it before the numbers.
@@ -140,6 +141,9 @@ Every report carries `kind` and `schemaVersion`. A kind's fields can grow within
 | `experiment` | `contexttest run` and the GitHub Action | 1 |
 | `ablation` | `contexttest ablate` | 1 |
 | `aggregate` | `contexttest aggregate` | 1 |
+| `instruction-benchmark` | `contexttest benchmark --json` | 1 |
+
+The [booking-ledger benchmark](../examples/instruction-benchmark/README.md) has three arms. It records the fixture commit, task and grader hashes, instruction hashes, paired comparisons, compact trial results, and resource use per accepted change. Render it with `contexttest report booking.json --output booking.html`. Keep live results separate from scripted offline checks. The two-arm aggregate command intentionally excludes this report kind.
 
 `contexttest report` reads the kind and refuses an unknown kind, or a schema version newer than it understands, rather than rendering something misleading.
 

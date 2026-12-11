@@ -5,3 +5,5 @@ export { aggregateReports, loadReports, writeAggregate } from './lib/aggregate.m
 export { selectSections, splitSections, withoutSection } from './lib/sections.mjs';
 export { renderAblationHtml, renderAblationTerminal, renderAggregateHtml, renderAggregateTerminal, renderHtmlReport, renderReport, renderReportTerminal, renderTerminalReport, reportKind } from './lib/reporter.mjs';
 export { assessTreatmentDelivery, compareVariants, exactPairedPValue, holmAdjust, pairTrials, signalFor, summarizeTrials, wilsonInterval } from './lib/stats.mjs';
+export { runBenchmark } from './lib/benchmark.mjs';
+export { benchmarkSummary, renderBenchmark } from './lib/benchmark-summary.mjs';

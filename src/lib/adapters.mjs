@@ -15,7 +15,7 @@ export function deliveryFor(provider, instructionFile = 'AGENTS.md') {
   const name = path.posix.basename(file);
   if (!NATIVE_INSTRUCTION_FILES[provider]) return { file, method: 'unknown', bridgedVia: null };
   if (NATIVE_INSTRUCTION_FILES[provider].has(name)) return { file, method: 'native', bridgedVia: null };
-  // Claude Code reads CLAUDE.md, not AGENTS.md. A sibling CLAUDE.md that imports
+  // Claude Code can skip AGENTS.md depending on version and settings. A sibling CLAUDE.md that imports
   // AGENTS.md delivers the same text without rewriting the file under test.
   if (provider === 'claude' && name === 'AGENTS.md') {
     const bridge = path.posix.join(path.posix.dirname(file), 'CLAUDE.md');

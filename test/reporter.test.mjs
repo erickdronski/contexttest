@@ -50,3 +50,11 @@ test('refuses unknown report kinds and newer schema versions with a clear messag
   assert.throws(() => reportKind({ project: 'x' }), /not a ContextTest report/);
   assert.throws(() => renderReport(null), /not a ContextTest report/);
 });
+
+test('experiment reports show cost per accepted change and preserve unavailable costs', () => {
+  const measured = structuredClone(report);
+  measured.variants[0].summary = { ...summary, costPerSuccessUsd: 1.23 };
+  assert.match(renderTerminalReport(measured), /Cost per accepted change +\$1\.23 +—/);
+  assert.match(renderHtmlReport(measured), /Cost per accepted change<\/th>.*\$1\.23.*—/);
+  assert.doesNotMatch(renderHtmlReport(report), /Cost per accepted change/);
+});
