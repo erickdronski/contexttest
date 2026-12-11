@@ -1,0 +1,10 @@
+{
+  "name": "booking-ledger",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test ledger.test.mjs",
+    "check": "node --check ledger.mjs && npm test"
+  }
+}
