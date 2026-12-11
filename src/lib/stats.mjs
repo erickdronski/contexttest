@@ -20,7 +20,7 @@ export function summarizeTrials(trials) {
   const durations = values(trials, (trial) => trial.durationMs);
   const costs = values(trials, (trial) => trial.usage?.costUsd);
   const diffLines = values(trials, (trial) => trial.diff?.total);
-  const files = values(trials, (trial) => trial.files?.length);
+  const files = values(trials, (trial) => trial.files?.length ?? trial.changedFiles);
   const scores = values(trials, (trial) => trial.score);
   const inputTokens = values(trials, (trial) => trial.usage?.inputTokens);
   const outputTokens = values(trials, (trial) => trial.usage?.outputTokens);

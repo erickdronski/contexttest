@@ -2,6 +2,7 @@
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createStarterConfig, loadConfig, variantAgents } from './lib/config.mjs';
+import { runBenchmark, renderBenchmark } from './lib/benchmark.mjs';
 import { runExperiment } from './lib/engine.mjs';
 import { deliveryFor, deliveryWarning, ISOLATION_ENV, ISOLATION_FLAGS } from './lib/adapters.mjs';
 import { assertGitRepository, codexOverrideWarning, currentCommit, pathExistsAtRef } from './lib/git.mjs';
@@ -21,6 +22,7 @@ Usage
                      [--sections "A,B"] [--task name] [--attempts n] [--seed n]
                      [--dry-run] [--keep-worktrees] [--report-dir path] [--json]
   contexttest aggregate <report.json> <report.json>... [--out dir] [--json]
+  contexttest benchmark [--live codex|claude --model id] [--attempts n] [--json]
   contexttest doctor [--config path]
   contexttest report <report.json> [--output report.html]
   contexttest --version
@@ -221,6 +223,15 @@ async function main() {
   if (flags.version || command === 'version') return log(VERSION);
   if (flags.help || !command || command === 'help') return log(HELP.trim());
   if (command === 'init') return init(flags);
+  if (command === 'benchmark') {
+    if (positional.length > 1 || Object.keys(flags).some(key => !['live', 'model', 'attempts', 'json'].includes(key))) throw new Error('Unexpected benchmark arguments. See --help.');
+    const provider = valueFlag(flags, 'live');
+    if (provider !== undefined && !['codex', 'claude'].includes(provider)) throw new Error('Set --live to codex or claude.');
+    const report = await runBenchmark({ provider, model: valueFlag(flags, 'model'), attempts: integerFlag(flags, 'attempts'), onEvent: progress(flags) });
+    log(flags.json ? JSON.stringify(report) : renderBenchmark(report));
+    if (report.mode === 'offline' && report.trials.some(t => !t.passed)) process.exitCode = 1;
+    return;
+  }
   if (command === 'run') return run(flags);
   if (command === 'ablate') return ablate(flags);
   if (command === 'aggregate') return aggregate(positional, flags);
