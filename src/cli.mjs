@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createStarterConfig, loadConfig, variantAgents } from './lib/config.mjs';
 import { runExperiment } from './lib/engine.mjs';
 import { deliveryFor, deliveryWarning, ISOLATION_ENV, ISOLATION_FLAGS } from './lib/adapters.mjs';
-import { assertGitRepository, currentCommit, pathExistsAtRef } from './lib/git.mjs';
+import { assertGitRepository, codexOverrideWarning, currentCommit, pathExistsAtRef } from './lib/git.mjs';
 import { planAblation, runAblation } from './lib/ablation.mjs';
 import { aggregateReports, loadReports, writeAggregate } from './lib/aggregate.mjs';
 import { renderAblationPlan, renderAblationTerminal, renderAggregateTerminal, renderReport, renderTerminalReport, reportKind } from './lib/reporter.mjs';
@@ -161,11 +161,19 @@ async function doctor(flags) {
     }
     for (const provider of [...new Set(agents.map((agent) => agent.provider))]) {
       const delivery = deliveryFor(provider, loaded.config.instructionFile ?? 'AGENTS.md');
-      if (delivery.method === 'native') checks.push({ name: 'delivery', pass: true, detail: `${delivery.file} is loaded natively by ${provider}` });
+      const refs = [...new Set(loaded.config.tasks.map((task) => task.ref ?? loaded.config.baseRef ?? 'HEAD'))];
+      if (delivery.method === 'native') {
+        const warnings = [];
+        if (repository && provider === 'codex') for (const ref of refs) {
+          const warning = await codexOverrideWarning(repository, ref, delivery.file);
+          if (warning) warnings.push(`${ref}: ${warning}`);
+        }
+        if (delivery.file.includes('/')) warnings.push(`Trials start at the repository root. Verify that the task reaches the directory containing ${delivery.file}.`);
+        checks.push({ name: 'delivery', pass: true, warn: warnings.length > 0, detail: warnings.join(' ') || `${delivery.file} is loaded natively by ${provider}` });
+      }
       if (delivery.method === 'unverified') checks.push({ name: 'delivery', pass: true, warn: true, detail: deliveryWarning(provider, delivery) });
       if (delivery.method === 'bridged') {
         checks.push({ name: 'delivery', pass: true, warn: true, detail: `Claude Code does not read ${delivery.file}; every arm gets ${delivery.bridgedVia} so the treatment reaches it, and an arm without instructions gets an empty ${delivery.file} so the import never dangles` });
-        const refs = [...new Set(loaded.config.tasks.map((task) => task.ref ?? loaded.config.baseRef ?? 'HEAD'))];
         if (repository) for (const ref of refs) {
           if (await pathExistsAtRef(repository, ref, delivery.bridge)) checks.push({ name: 'delivery', pass: true, warn: true, detail: `${ref} already has ${delivery.bridge}: its rules reach every arm, including the one without instructions, and ContextTest adds the import to it` });
         }

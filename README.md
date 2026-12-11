@@ -117,7 +117,19 @@ CI runs the check and installation smoke test on Node 20, 22, and 24, plus an Ac
 
 ## Quick start
 
-Requirements: Node.js 20.11+, Git, and either Codex CLI or Claude Code installed and authenticated.
+With Git and Node.js 20.11 or newer, try a complete experiment locally. The demo uses a scripted agent and needs no API key or package installation.
+
+```bash
+git clone https://github.com/erickdronski/contexttest.git
+cd contexttest
+npm run demo
+```
+
+Open the printed HTML path. The three baseline failures are intentional. Expand one and compare it with a passing trial to see which existing export the agent removed. The paired result (0/3 versus 3/3, p = 0.25) demonstrates the grading workflow.
+
+### Use your own repository
+
+Run the following from the Git repository you want to evaluate. Install and authenticate Codex CLI or Claude Code first. Live attempts use your provider account.
 
 ```bash
 npx github:erickdronski/contexttest init
@@ -127,12 +139,14 @@ Installing from the git URL is the supported path today — this is not on npm
 yet. When it is published the package name will be `@erickdronski/contexttest`.
 
 
-Edit the generated `contexttest.json` and `AGENTS.candidate.md`, then run:
+Edit the generated `contexttest.json` and `AGENTS.candidate.md`. Replace the placeholder task and `npm test` with a specific change and a check that fails on the original commit. Choose your provider, review the [isolation settings](#keep-your-own-agent-setup-out-of-the-experiment), then run:
 
 ```bash
 npx github:erickdronski/contexttest doctor
-npx github:erickdronski/contexttest run --attempts 5
+npx github:erickdronski/contexttest run --attempts 1
 ```
+
+One attempt runs each selected task twice, once per variant. Inspect the first pair before increasing `--attempts` to 5 or more.
 
 ContextTest writes two artifacts under `.contexttest/reports/<run>/`:
 
@@ -150,6 +164,8 @@ An experiment means nothing if the treatment never reaches the agent—and agent
 | Codex | `AGENTS.md` | writes the variant's file; Codex reads it natively |
 | Claude Code | `CLAUDE.md`—**not** `AGENTS.md` | also writes a `CLAUDE.md` containing `@AGENTS.md` into every arm, so Claude Code imports the file under test; the arm without instructions gets an empty `AGENTS.md` |
 | `command` | whatever your agent reads | writes the file; delivery is your agent's responsibility |
+
+Codex gives a nonempty sibling `AGENTS.override.md` [precedence over `AGENTS.md`](https://developers.openai.com/codex/guides/agents-md/). The doctor checks the requested refs. A Codex trial stops before agent execution if that override is still present in its committed setup baseline. To compare the overriding rules, set `instructionFile` to `AGENTS.override.md`. A disabled override can expose the underlying `AGENTS.md` in the baseline. Trials start at the repository root, so verify delivery separately for nested files.
 
 Before 0.3.0, Claude Code experiments with the default `AGENTS.md` never delivered the treatment: both arms were identical and every difference was noise. The bridge is now written into every arm, so only the imported file differs. The arm without instructions also gets an empty `AGENTS.md`, so its import resolves to nothing instead of dangling: a canary on Claude Code 2.1.272 showed that a dangling import is not an error, but the model notices the missing file, remarks on it, and spends an extra turn—which would make "no instructions" a treatment of its own. Reports mark that arm's delivery with `emptyTargetForDisabledArm`. The bridge and the empty file are written before the trial baseline and never count as agent changes. A repository that already has a `CLAUDE.md` keeps it in every arm and gains the import line; `contexttest doctor` warns about this, because those rules also reach your baseline.
 
@@ -221,7 +237,7 @@ Variant paths are relative to the configuration file. Task commands and assertio
 
 Setup commands run in every fresh worktree before the trial baseline is recorded. Use them for dependencies, generated fixtures, or other preparation that every variant needs. Their filesystem changes are excluded from agent metrics; a setup failure invalidates the experiment instead of counting as an agent failure.
 
-ContextTest always evaluates committed Git content. `contexttest doctor` warns when your working tree is dirty because uncommitted product code, tasks, or instruction files will not be present in detached trial worktrees.
+The runner resolves each task ref to a commit and reads the configured instruction sources once at the start. Your local configuration and candidate files can be uncommitted. Product code and test fixtures must be committed to appear in trial worktrees. Changes made by the agent count against the post-setup baseline even if the agent commits them.
 
 ## Design an experiment worth trusting
 
@@ -432,7 +448,7 @@ Coding-agent behavior is stochastic. One run is a story, not a measurement.
 - Pass rates include Wilson 95% confidence intervals.
 - Pass/fail disagreements use a two-sided exact paired test; the report exposes its p-value instead of hiding uncertainty behind a score.
 - `1–2` pairs are labeled anecdotal and `3–4` early regardless of effect size.
-- At five or more pairs, evidence remains directional until the paired p-value is at most `0.05`; `p ≤ 0.01` is labeled strong.
+- At five or more pairs, a task-success verdict can earn a convincing label at `p ≤ 0.05` or strong at `p ≤ 0.01`. The paired test measures task success. A verdict based on adherence or duration stays directional at most.
 - When token usage suggests the treatment never reached the agent, the label is `doubtful` regardless of sample size or p-value.
 
 The verdict is a practical leader, not a universal truth. It first considers a material task-success difference, then assertion adherence, then duration only when success is equal. The report also breaks results down by task so an aggregate win cannot quietly hide a task-specific regression. Tasks should represent real repository work, assertions should be deterministic, and conclusions should be replicated across repositories or task families.

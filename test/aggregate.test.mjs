@@ -157,6 +157,19 @@ test('rejects malformed trial identities before computing pooled statistics', ()
   }
 });
 
+test('pooling rejects missing run IDs, dropped pairs, and timeouts recorded as passes', () => {
+  const clean = report({ runId: 'clean', outcomes: [[0, 1], [1, 1]] });
+  for (const runId of ['', '  ']) {
+    assert.throws(() => aggregateReports([source(clean), source({ ...clean, runId })]), /runId/);
+  }
+  const partial = report({ runId: 'partial', outcomes: [[0, 1]] });
+  partial.experiment.attemptsPerVariant = 2;
+  assert.throws(() => aggregateReports([source(clean), source(partial)]), /expected 2 attempts/);
+  const invalid = report({ runId: 'timeout', outcomes: [[1, 1]] });
+  invalid.variants[0].trials[0].timedOut = true;
+  assert.throws(() => aggregateReports([source(clean), source(invalid)]), /timed out/);
+});
+
 test('custom aggregate output cannot overwrite a source through an artifact symlink', { skip: process.platform === 'win32' }, async () => {
   const cwd = await mkdtemp(path.join(os.tmpdir(), 'contexttest-aggregate-symlink-'));
   const original = JSON.stringify(report({ runId: 'run-a', outcomes: [[0, 1]] }));

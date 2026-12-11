@@ -2,6 +2,14 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This project uses semantic versioning.
 
+## [Unreleased]
+
+### Fixed
+
+- Pin each task commit and instruction source for the entire run. Detect Codex instructions shadowed by a sibling override.
+- Measure agent time separately from grading and reject timeouts that exit with status zero. Check committed changes, both sides of renames and non-ASCII filenames.
+- Preserve exact verdict thresholds and reserve high confidence from the paired test for task-success verdicts. Reject incomplete planned runs, missing run IDs and timeouts recorded as passes before pooling.
+
 ## [0.3.2] — 2026-11-24
 
 ### Fixed

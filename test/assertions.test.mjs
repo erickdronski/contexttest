@@ -43,6 +43,33 @@ test('evaluates filesystem, diff, process, and output assertions', async () => {
   assert.equal(evaluation.results.length, 12);
 });
 
+test('a timed-out agent cannot pass by exiting cleanly on termination', async () => {
+  const worktree = await fixture();
+  const evaluation = await evaluateAssertions({ worktree, agentResult: { code: 0, timedOut: true } });
+  assert.equal(evaluation.passed, false);
+  assert.match(evaluation.results[0].message, /timed out/i);
+});
+
+test('path rules cover the source of a rename and diff limits include Unicode filenames', async () => {
+  const worktree = await fixture();
+  await exec('git', ['restore', 'kept.txt'], { cwd: worktree });
+  await exec('git', ['mv', 'kept.txt', 'moved.txt'], { cwd: worktree });
+  await writeFile(path.join(worktree, '東京.txt'), 'one\ntwo\n');
+  const evaluation = await evaluateAssertions({
+    worktree, agentResult: { code: 0 },
+    assertions: [
+      { type: 'forbiddenPaths', patterns: ['kept.txt'] },
+      { type: 'allowedPaths', patterns: ['created.txt', 'moved.txt', '東京.txt'] },
+      { type: 'maxDiffLines', value: 2 },
+    ],
+  });
+  assert.deepEqual(evaluation.files, ['created.txt', 'moved.txt', '東京.txt']);
+  assert.equal(evaluation.diff.total, 3);
+  assert.deepEqual(evaluation.results[1].violations, ['kept.txt']);
+  assert.deepEqual(evaluation.results[2].violations, ['kept.txt']);
+  assert.equal(evaluation.results[3].pass, false);
+});
+
 test('unknown assertions fail explicitly', async () => {
   const root = await fixture();
   const evaluation = await evaluateAssertions({ worktree: root, agentResult: { code: 0, stdout: '', stderr: '' }, assertions: [{ type: 'imaginary' }], environment: {} });

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
@@ -46,6 +47,49 @@ test('runs a complete paired experiment and keeps instruction changes out of met
   assert.equal(report.experiment.configDigest.length, 64);
   assert.equal(report.taskRefs.change, report.commit);
   assert.equal(report.taskResults[0].name, 'change');
+});
+
+test('pins the base and candidate and counts changes the agent commits', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'contexttest-pinned-'));
+  await git(root, 'init');
+  await writeFile(path.join(root, 'base.txt'), 'first');
+  await writeFile(path.join(root, 'candidate.md'), 'original rule');
+  await git(root, 'add', '.');
+  await git(root, 'commit', '-m', 'first');
+  await git(root, 'branch', 'task-base');
+  await writeFile(path.join(root, 'base.txt'), 'second');
+  await git(root, 'commit', '-am', 'second');
+  const script = `
+    const fs = require('node:fs');
+    const { execFileSync } = require('node:child_process');
+    console.log(fs.readFileSync('base.txt', 'utf8'));
+    if (fs.existsSync('AGENTS.md')) console.log(fs.readFileSync('AGENTS.md', 'utf8'));
+    fs.writeFileSync('protected.txt', 'changed');
+    execFileSync('git', ['add', 'protected.txt']);
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'agent change']);
+  `;
+  const config = {
+    version: 1, project: 'pinned', baseRef: 'task-base',
+    agent: { provider: 'mock' }, trials: { attempts: 1, concurrency: 1 },
+    variants: [{ name: 'without', disabled: true }, { name: 'with', source: 'candidate.md' }],
+    tasks: [{ name: 'edit', prompt: 'make a change', mock: { command: [process.execPath, '-e', script] },
+      assertions: [{ type: 'forbiddenPaths', patterns: ['protected.txt'] }, { type: 'maxDiffLines', value: 0 }] }],
+  };
+  const report = await runExperiment({ config, root, onEvent(event) {
+    if (event.type === 'trial:complete' && event.trial.variant === 'without') {
+      execFileSync('git', ['branch', '-f', 'task-base', 'HEAD'], { cwd: root });
+      writeFileSync(path.join(root, 'candidate.md'), 'different rule');
+    }
+  } });
+  const trials = report.variants.map((variant) => variant.trials[0]);
+  assert.deepEqual(trials.map((trial) => trial.stdout.trim()), ['first', 'first\noriginal rule']);
+  for (const trial of trials) {
+    assert.equal(trial.exitCode, 0);
+    assert.deepEqual(trial.files, ['protected.txt']);
+    assert.equal(trial.diff.total, 1);
+    assert.deepEqual(trial.assertions.map((check) => check.pass), [true, false, false]);
+    assert.equal(trial.passed, false);
+  }
 });
 
 test('rejects invalid programmatic configurations before creating worktrees', async () => {
